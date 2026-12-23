@@ -139,6 +139,28 @@ _KEYWORD_RULES: list[tuple[str, list[tuple[str, float]]]] = [
 ]
 
 # Compile regex patterns for each category (done once at import)
+# Explicit operational phrases take precedence over generic "ship" or "military".
+_LOGISTICS = {
+    "port_closure": ("port closure", "port closed", "port shutdown", "closed the port", "terminal closed"),
+    "border_disruption": ("border closure", "border closed", "closed the border", "border blockade"),
+    "infrastructure": ("bridge collapse", "railway damage", "rail line closed", "power outage", "pipeline rupture"),
+    "instability": ("military coup", "state of emergency", "political unrest", "government collapse"),
+    "maritime": ("vessel collision", "ship grounding", "vessel aground", "container ship fire", "oil spill"),
+}
+_KEYWORD_RULES = [(label, [(phrase, 1.0) for phrase in phrases])
+                  for label, phrases in _LOGISTICS.items()] + list(_KEYWORD_RULES)
+
+
+def affected_modes(label):
+    if label in {"port_closure", "piracy", "maritime", "shipping"}:
+        return ["sea"]
+    if label in {"airspace", "airspace_restriction"}:
+        return ["air"]
+    if label == "border_disruption":
+        return ["road"]
+    return ["road", "air", "sea"]
+
+
 _COMPILED_RULES: list[tuple[str, list[tuple[re.Pattern, float]]]] = []
 for _label, _keywords in _KEYWORD_RULES:
     _compiled = []

@@ -100,6 +100,26 @@ def _min_distance_to_route(
 # Main geo query
 # ---------------------------------------------------------------------------
 
+def incident_keys(doc):
+    """Match syndicated URLs and normalized headlines within a UTC day and locality."""
+    from urllib.parse import urlsplit
+    import re
+    keys = {("id", str(doc.get("canonical_event_id") or doc.get("_id")))}
+    raw = doc.get("source_url") or ""
+    try:
+        url = urlsplit(raw)
+        if url.hostname and len(url.path) > 8:
+            keys.add(("url", url.hostname, url.path.rstrip("/"), tuple(sorted(
+                x for x in url.query.split("&") if x and not x.startswith(("utm_", "fbclid=", "gclid="))))))
+    except ValueError:
+        pass
+    headline = " ".join(re.findall(r"\w+", (doc.get("raw_text") or "").casefold())[:16])
+    coords = (doc.get("location") or {}).get("coordinates", [])
+    if len(headline) >= 40 and len(coords) == 2 and all(isinstance(x, (int,float)) for x in coords):
+        keys.add(("story", headline, str(doc.get("published_at"))[:10], *(round(x, 1) for x in coords)))
+    return keys
+
+
 async def get_events_near_route(
     route: list[tuple[float, float]],
     collection,                          # motor AsyncIOMotorCollection
@@ -133,7 +153,7 @@ async def get_events_near_route(
     logger.info("Route sampled: %d waypoints (spacing=%.0f km)", len(waypoints), WAYPOINT_SPACING_KM)
 
     radius_meters = (radius_km + spacing / 2) * 1000.0
-    seen_ids: set[str] = set()
+    seen_ids = set()
     raw_docs: list[dict[str, Any]] = []
 
     for lat, lon in waypoints:
@@ -148,15 +168,16 @@ async def get_events_near_route(
                 "published_at": {"$gte": now - timedelta(hours=MAX_EVENT_AGE_HOURS), "$lte": now},
                 "source": {"$ne": "seed"},
                 "seeded": {"$ne": True},
+                "ml.label": {"$nin": ["safe", "unknown"]},
                 "ml.label_confidence": {"$gte": min_label_confidence},
                 "schema_version": {"$gte": "2"},          # Log2+ schema only
             },
             limit=max(1, math.ceil(max_results * 2 / len(waypoints))),
         )
         async for doc in cursor:
-            eid = str(doc.get("canonical_event_id") or doc.get("_id", ""))
-            if eid not in seen_ids:
-                seen_ids.add(eid)
+            keys = incident_keys(doc)
+            if seen_ids.isdisjoint(keys):
+                seen_ids.update(keys)
                 raw_docs.append(doc)
 
 

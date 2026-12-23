@@ -22,6 +22,7 @@ from typing import Any, Optional
 
 from core.risk.features import build_event_features, EventFeatures, normalize_scores
 from core.risk.model import compute, RiskScore
+from ml.classifier import affected_modes
 from storage.schema import EnrichedEvent
 
 logger = logging.getLogger(__name__)
@@ -478,6 +479,9 @@ def _build_evidence_payload(
         evidence.append({
             "event_id": ev.event_id,
             "provider": ev.source,
+            "affected_modes": affected_modes(ev.ml.label),
+            "verification_status": "corroborated" if len(set(publishers)) > 1 else "unverified",
+            "severity_basis": "estimated intensity",
             "time_basis": "first_seen" if ev.source == "gdelt" else "published",
             "source_weight": reliability(ev),
             "ingested_at": ev.ingested_at.isoformat(),
@@ -609,7 +613,8 @@ async def analyze_multi_mode_v5(
             )
 
             # Filter out seed events (Log7: purge synthetic data)
-            enriched_events = [e for e in enriched_events if getattr(e, "source", "") != "seed"]
+            enriched_events = [e for e in enriched_events if getattr(e, "source", "") != "seed"
+                               and mode in affected_modes(e.ml.label)]
             distances_km = {e.event_id: distances_km[e.event_id] for e in enriched_events}
 
             logger.info("[%s] %d real events, %d zone intersections, zone_risk=%.2f",
@@ -830,7 +835,8 @@ async def analyze_single_mode_v5(
             timings["db_query_ms"] = round((_time.time() - db_start) * 1000, 1)
 
             # Filter out seed events
-            enriched_events = [e for e in enriched_events if getattr(e, "source", "") != "seed"]
+            enriched_events = [e for e in enriched_events if getattr(e, "source", "") != "seed"
+                               and mode in affected_modes(e.ml.label)]
             distances_km = {e.event_id: distances_km[e.event_id] for e in enriched_events}
 
             logger.info("[%s] %d real events, %d zone intersections, zone_risk=%.2f",

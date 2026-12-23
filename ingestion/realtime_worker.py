@@ -373,7 +373,7 @@ def _enrich_event_realtime(ev_dict: dict) -> Optional[EnrichedEvent]:
     ml_annotation = run_ml_inference(event_id=event_id, text=text)
 
     # Step 2b (Log8): Post-ML relevance check — reject high-confidence "safe" articles
-    if not is_ml_relevant(ml_annotation.label, ml_annotation.label_confidence):
+    if ml_annotation.label == "safe" or not is_ml_relevant(ml_annotation.label, ml_annotation.label_confidence):
         logger.debug("[%s] Rejected: ML classified as safe (conf=%.2f).", event_id, ml_annotation.label_confidence)
         return None
 
@@ -486,7 +486,7 @@ async def ingest_cycle(mongo_collection) -> dict:
             text = ev_dict.get("text", "")
 
             # Post-ML relevance check
-            if not is_ml_relevant(ml_annotation.label, ml_annotation.label_confidence):
+            if ml_annotation.label == "safe" or not is_ml_relevant(ml_annotation.label, ml_annotation.label_confidence):
                 stats["skipped"] += 1
                 continue
 
