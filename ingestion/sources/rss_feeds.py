@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+from ingestion.provider_time import provider_time
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -213,7 +214,7 @@ async def fetch_rss_events(max_per_feed: int = 30) -> list[dict]:
                         "source_url": item.get("link", ""),
                         "publisher": item["publisher"],
                         "image_url": item.get("image_url"),
-                        "published_at": datetime.now(timezone.utc),
+                        "published_at": provider_time(item.get("pub_date")),
                         "source": "rss",
                     })
 

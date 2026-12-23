@@ -25,6 +25,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+from ingestion.provider_time import provider_time
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -92,6 +93,9 @@ async def _fetch_newsapi(query: str, max_results: int = 25) -> list[dict]:
 
     try:
         async with httpx.AsyncClient(timeout=15) as client:
+            from ingestion.quota_manager import reserve
+            if not await reserve("newsapi"):
+                return []
             resp = await client.get(url, params=params)
             resp.raise_for_status()
             data = resp.json()
@@ -113,7 +117,7 @@ async def _fetch_newsapi(query: str, max_results: int = 25) -> list[dict]:
                 "source_url": url_str,
                 "publisher": source_name,
                 "image_url": art.get("urlToImage"),
-                "published_at": datetime.now(timezone.utc),
+                "published_at": provider_time(art.get("publishedAt")),
                 "source": "newsapi",
             })
 
@@ -121,7 +125,7 @@ async def _fetch_newsapi(query: str, max_results: int = 25) -> list[dict]:
         return events
 
     except Exception as exc:
-        logger.warning("[NewsAPI] Failed for query '%s': %s", query, exc)
+        logger.warning("[NewsAPI] Failed for query '%s': %s", query, type(exc).__name__)
         return []
 
 
@@ -142,6 +146,9 @@ async def _fetch_gnews(query: str, max_results: int = 10) -> list[dict]:
 
     try:
         async with httpx.AsyncClient(timeout=15) as client:
+            from ingestion.quota_manager import reserve
+            if not await reserve("gnews"):
+                return []
             resp = await client.get(url, params=params)
             resp.raise_for_status()
             data = resp.json()
@@ -163,7 +170,7 @@ async def _fetch_gnews(query: str, max_results: int = 10) -> list[dict]:
                 "source_url": url_str,
                 "publisher": source_name,
                 "image_url": art.get("image"),
-                "published_at": datetime.now(timezone.utc),
+                "published_at": provider_time(art.get("publishedAt")),
                 "source": "gnews",
             })
 
@@ -171,7 +178,7 @@ async def _fetch_gnews(query: str, max_results: int = 10) -> list[dict]:
         return events
 
     except Exception as exc:
-        logger.warning("[GNews] Failed for query '%s': %s", query, exc)
+        logger.warning("[GNews] Failed for query '%s': %s", query, type(exc).__name__)
         return []
 
 
@@ -205,7 +212,7 @@ async def fetch_news_api_events(max_total: int = 100) -> list[dict]:
                     seen_ids.add(ev["event_id"])
                     all_events.append(ev)
         except Exception as exc:
-            logger.warning("[NewsAPI] Fetch failed: %s", exc)
+            logger.warning("[NewsAPI] Fetch failed: %s", type(exc).__name__)
             qm.record_failure("newsapi")
     else:
         qm.log_skip("newsapi")
@@ -220,7 +227,7 @@ async def fetch_news_api_events(max_total: int = 100) -> list[dict]:
                     seen_ids.add(ev["event_id"])
                     all_events.append(ev)
         except Exception as exc:
-            logger.warning("[GNews] Fetch failed: %s", exc)
+            logger.warning("[GNews] Fetch failed: %s", type(exc).__name__)
             qm.record_failure("gnews")
     else:
         qm.log_skip("gnews")

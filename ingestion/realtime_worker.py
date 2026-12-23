@@ -163,16 +163,13 @@ def _is_valid_raw_event(ev: dict) -> bool:
     if url and not (url.startswith("http://") or url.startswith("https://")):
         return False
     published_at = ev.get("published_at")
-    if isinstance(published_at, datetime):
-        try:
-            if published_at.tzinfo is None:
-                published_at = published_at.replace(tzinfo=timezone.utc)
-            from config.settings import MAX_EVENT_AGE_HOURS
-            if datetime.now(timezone.utc) - published_at > timedelta(hours=MAX_EVENT_AGE_HOURS):
-                return False
-        except Exception:
-            pass
-    return True
+    if not isinstance(published_at, datetime):
+        return False
+    from config.settings import MAX_EVENT_AGE_HOURS
+    if published_at.tzinfo is None:
+        published_at = published_at.replace(tzinfo=timezone.utc)
+    age = datetime.now(timezone.utc) - published_at
+    return timedelta(0) <= age <= timedelta(hours=MAX_EVENT_AGE_HOURS)
 
 
 # ---------------------------------------------------------------------------
@@ -435,7 +432,9 @@ async def ingest_cycle(mongo_collection) -> dict:
     stats = {"fetched": 0, "enriched": 0, "written": 0, "skipped": 0, "errors": 0}
 
     # ── Step 1: Fetch from all sources ─────────────────────────────────
-    raw_events = await _fetch_all_sources()
+    from ingestion.quota_manager import shared_budget
+    with shared_budget(mongo_collection.database):
+        raw_events = await _fetch_all_sources()
     raw_events = [ev for ev in raw_events if _is_valid_raw_event(ev)]
     stats["fetched"] = len(raw_events)
     for ev in raw_events:
@@ -492,7 +491,7 @@ async def ingest_cycle(mongo_collection) -> dict:
                 continue
 
             # Geocode
-            coords = resolve_coordinates(
+            coords = await asyncio.to_thread(resolve_coordinates,
                 location_names=ml_annotation.location_names,
                 feed_lat=ev_dict.get("lat"),
                 feed_lon=ev_dict.get("lon"),
@@ -547,13 +546,26 @@ async def ingest_cycle(mongo_collection) -> dict:
     metrics.log_clustering_stats(pre_cluster, post_cluster)
 
     # ── Step 8: Write to MongoDB ──────────────────────────────────────
-    for doc in enriched_docs:
+    from pymongo import UpdateOne
+    unique = {doc["_id"]: doc for doc in enriched_docs}
+    docs = list(unique.values())
+    for offset in range(0, len(docs), 100):
+        batch = docs[offset:offset + 100]
         try:
-            await safe_mongo_write(mongo_collection, doc)
-            stats["written"] += 1
-        except Exception as exc:
-            logger.warning("Failed to write event %s: %s", doc.get("_id"), exc)
-            stats["errors"] += 1
+            result = await mongo_collection.bulk_write([
+                UpdateOne({"_id": doc["_id"]}, {"$setOnInsert": doc}, upsert=True)
+                for doc in batch
+            ], ordered=False)
+            stats["written"] += result.upserted_count
+            stats["skipped"] += len(batch) - result.upserted_count
+        except Exception:
+            logger.warning("Batch failed; retrying idempotent upserts")
+            for doc in batch:
+                try:
+                    await safe_mongo_write(mongo_collection, doc)
+                    stats["written"] += 1
+                except Exception:
+                    stats["errors"] += 1
 
     elapsed = _time.time() - t0
     metrics.record_timing("ingestion_cycle_seconds", elapsed)
@@ -693,23 +705,11 @@ async def _ensure_indexes(collection) -> None:
         await collection.create_index([("location", "2dsphere")])
 
         # Log10: TTL index on ingested_at — auto-expire events after 72h
-        # Drop legacy TTL index on published_at if it exists with different options
-        try:
-            await collection.drop_index("published_at_1")
-        except Exception:
-            pass
         await collection.create_index([("published_at", 1)])
-
-        try:
-            from config.settings import TTL_EXPIRY_SECONDS
-            await collection.create_index(
-                [("ingested_at", 1)],
-                expireAfterSeconds=TTL_EXPIRY_SECONDS,
-                name="ttl_ingested_72h",
-            )
-        except Exception:
-            pass  # TTL index already exists
-
+        from config.settings import TTL_EXPIRY_SECONDS
+        await collection.create_index(
+            [("ingested_at", 1)], expireAfterSeconds=TTL_EXPIRY_SECONDS, name="ttl_ingested_72h"
+        )
         await collection.create_index([("ml.label", 1), ("ml.intensity_score", -1)])
         await collection.create_index([("source", 1)])
         await collection.create_index([("canonical_event_id", 1)])
@@ -724,7 +724,7 @@ async def _ensure_indexes(collection) -> None:
         )
         logger.info("MongoDB indexes ensured (Log10: TTL + dedup).")
     except Exception as exc:
-        logger.warning("Index creation note: %s", exc)
+        raise RuntimeError("Required indexes unavailable") from exc
 
 
 # ---------------------------------------------------------------------------

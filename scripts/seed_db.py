@@ -91,6 +91,7 @@ async def seed(mongo_uri: str, db: str, count: int) -> None:
         doc = {
             "_id":            str(uuid.uuid4()),
             "source":         "seed",
+            "seeded": True,
             "raw_text":       seed_ev["text"],
             "published_at":   published,
             "location":       {"type": "Point", "coordinates": [lon, lat]},

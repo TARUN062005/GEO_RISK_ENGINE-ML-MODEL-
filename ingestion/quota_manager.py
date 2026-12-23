@@ -382,3 +382,41 @@ def get_quota_manager() -> QuotaManager:
         _manager = QuotaManager()
         _manager.initialize()
     return _manager
+
+
+# Context-local collection keeps independent workers and tests isolated.
+from contextlib import contextmanager
+from contextvars import ContextVar
+
+_budget = ContextVar("provider_budget", default=None)
+
+
+@contextmanager
+def shared_budget(database):
+    token = _budget.set(database["provider_budgets"])
+    try:
+        yield
+    finally:
+        _budget.reset(token)
+
+
+async def reserve(source, retry=False):
+    """Atomically reserve before I/O. Fail closed on a competing upsert."""
+    from pymongo.errors import DuplicateKeyError
+    coll = _budget.get()
+    if coll is None:
+        return True  # standalone provider diagnostics
+    now = datetime.now(timezone.utc)
+    from datetime import timedelta
+    recent = {"$filter": {"input": {"$ifNull": ["$calls", []]},
+                          "as": "t", "cond": {"$gt": ["$$t", now - timedelta(days=1)]}}}
+    query = {"_id": source, "$expr": {"$lt": [{"$size": recent}, DEFAULT_QUOTAS[source]]}}
+    if not retry:
+        query["$or"] = [{"last": {"$exists": False}},
+                        {"last": {"$lte": now - timedelta(seconds=SOURCE_INTERVALS[source])}}]
+    try:
+        await coll.update_one({"_id": source}, {"$setOnInsert": {"calls": []}}, upsert=True)
+        result = await coll.update_one(query, [{"$set": {"last": now, "calls": {"$concatArrays": [recent, [now]]}}}])
+        return result.modified_count == 1
+    except DuplicateKeyError:
+        return False

@@ -22,6 +22,7 @@ import asyncio
 import logging
 import random
 from dataclasses import dataclass
+from ingestion.provider_time import provider_time
 from datetime import datetime, timezone, timedelta
 from typing import Optional
 
@@ -33,12 +34,11 @@ logger = logging.getLogger(__name__)
 GDELT_DOC_API = "https://api.gdeltproject.org/api/v2/doc/doc"
 
 # Log15: Rate limit configuration
-MAX_RETRIES = 5
-BASE_BACKOFF = 3.0       # seconds
-MAX_BACKOFF = 120.0      # 2 minutes max
-JITTER_FACTOR = 0.5
-COOLDOWN_AFTER_429S = 3  # trigger cooldown after N consecutive 429s
-COOLDOWN_DURATION = 600  # 10 minutes cooldown
+from config.settings import (
+    GDELT_MAX_RETRIES as MAX_RETRIES, GDELT_BASE_BACKOFF as BASE_BACKOFF,
+    GDELT_MAX_BACKOFF as MAX_BACKOFF, GDELT_COOLDOWN_DURATION as COOLDOWN_DURATION,
+)
+COOLDOWN_AFTER_429S = 3
 
 
 @dataclass
@@ -110,6 +110,9 @@ async def fetch_latest_events(max_events: int = 25) -> list[RawEvent]:
             data = None
             for attempt in range(MAX_RETRIES):
                 try:
+                    from ingestion.quota_manager import reserve
+                    if not await reserve("gdelt", retry=attempt > 0):
+                        return []
                     resp = await client.get(GDELT_DOC_API, params=params)
 
                     if resp.status_code == 429:
@@ -197,17 +200,12 @@ async def fetch_latest_events(max_events: int = 25) -> list[RawEvent]:
                 domain = article.get("domain", "")
                 seendate = article.get("seendate", "")
 
-                pub_dt = datetime.now(timezone.utc)
-                if seendate:
-                    try:
-                        pub_dt = datetime.strptime(
-                            seendate[:14], "%Y%m%d%H%M%S"
-                        ).replace(tzinfo=timezone.utc)
-                    except (ValueError, IndexError):
-                        pass
-
+                pub_dt = provider_time(seendate)
+                if not pub_dt or not url:
+                    continue
+                import hashlib
                 events.append(RawEvent(
-                    event_id=f"gdelt-{hash(url) & 0xFFFFFFFF:08x}-{i}",
+                    event_id="gdelt-" + hashlib.sha256(url.encode()).hexdigest(),
                     text=title[:1000],
                     published_at=pub_dt,
                     source="gdelt",

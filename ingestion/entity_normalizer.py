@@ -164,7 +164,7 @@ def normalize_entities(raw_names: list[str]) -> list[str]:
         cleaned = normalize_entity(raw)
         if cleaned is None:
             continue
-        key = cleaned.lower()
+        key = " ".join(cleaned.casefold().split())
         if key not in seen:
             seen.add(key)
             result.append(cleaned)
