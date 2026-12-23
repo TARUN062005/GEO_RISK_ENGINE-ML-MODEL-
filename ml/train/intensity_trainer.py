@@ -40,6 +40,10 @@ def train(X: np.ndarray, y: np.ndarray, save_path: Path = ARTIFACT_PATH) -> None
     from sklearn.pipeline import Pipeline                 # type: ignore
     from sklearn.model_selection import cross_val_score   # type: ignore
 
+    if X.ndim != 2 or X.shape[1] != 6 or len(X) != len(y) or not np.isfinite(X).all():
+        raise ValueError("Expected six finite features per reviewed sample")
+    if set(y) != {0, 1} or min((y == k).sum() for k in (0, 1)) < 5:
+        raise ValueError("Five-fold evaluation requires five reviewed samples per class")
     clf = Pipeline([
         ("scaler", StandardScaler()),
         ("lr", LogisticRegression(C=1.0, max_iter=500, class_weight="balanced")),
@@ -49,7 +53,13 @@ def train(X: np.ndarray, y: np.ndarray, save_path: Path = ARTIFACT_PATH) -> None
     cv_scores = cross_val_score(clf, X, y, cv=5, scoring="roc_auc")
     logger.info("CV ROC-AUC: %.4f ± %.4f", cv_scores.mean(), cv_scores.std())
 
+    brier = -cross_val_score(clf, X, y, cv=5, scoring="neg_brier_score", error_score="raise")
+    logger.info("CV Brier score: %.4f", brier.mean())
+    if not np.isfinite(cv_scores).all() or cv_scores.mean() <= 0.5 or brier.mean() >= y.var():
+        raise ValueError("Validation did not beat baseline")
     clf.fit(X, y)
+    clf.routeguardian_metadata = {"version": "intensity-v1", "features": 6,
+                                   "auc": float(cv_scores.mean()), "brier": float(brier.mean())}
     save_path.parent.mkdir(parents=True, exist_ok=True)
     with save_path.open("wb") as f:
         pickle.dump(clf, f)
@@ -75,13 +85,14 @@ def build_training_data_from_mongo(
         min_confidence: Minimum label_confidence to include a sample.
     """
     from pymongo import MongoClient                              # type: ignore
-    from ml.scoring import extract_intensity_features, IntensityInput
+    from ml.scoring import extract_intensity_features, IntensityInput, count_high_severity_keywords
 
     client = MongoClient(mongo_uri)
     docs = list(
         client[db_name][collection].find(
-            {"ml.label_confidence": {"$gte": min_confidence}},
-            {"ml": 1, "raw_text": 1},
+            {"ml.label_confidence": {"$gte": min_confidence}, "source": {"$ne": "seed"},
+             "seeded": {"$ne": True}, "reviewed_intensity": {"$in": [0, 1]}},
+            {"ml": 1, "raw_text": 1, "reviewed_intensity": 1},
         )
     )
     logger.info("Fetched %d training samples from MongoDB.", len(docs))
@@ -94,20 +105,19 @@ def build_training_data_from_mongo(
             classifier_confidence=ml["label_confidence"],
             ner_entity_count=len(ml.get("location_names", [])),
             text_length=len(doc.get("raw_text", "")),
-            keyword_hits=0,   # recalculate if needed
+            keyword_hits=count_high_severity_keywords(doc.get("raw_text", "")),
         )
         from ml.scoring import extract_intensity_features
         X_rows.append(extract_intensity_features(inp))
-        y_rows.append(1 if ml["intensity_score"] >= 0.5 else 0)
+        y_rows.append(doc["reviewed_intensity"])
 
     return np.array(X_rows, dtype=np.float32), np.array(y_rows, dtype=np.int32)
 
 
 if __name__ == "__main__":
-    import os
+    from config.settings import MONGO_URI, MONGO_DB, MONGO_COLLECTION
     logging.basicConfig(level=logging.INFO)
-    mongo_uri = os.environ.get("MONGO_URI", "mongodb://localhost:27017")
-    X, y = build_training_data_from_mongo(mongo_uri)
+    X, y = build_training_data_from_mongo(MONGO_URI, MONGO_DB, MONGO_COLLECTION)
     if len(X) < 20:
         logger.warning("Too few samples (%d) — skipping training.", len(X))
     else:

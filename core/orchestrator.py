@@ -61,6 +61,14 @@ class RouteRiskOutput:
 # run() — unchanged from Log2, kept for backward compatibility
 # ---------------------------------------------------------------------------
 
+def reliability(event):
+    """Weight publisher credibility once per clustered incident."""
+    value = getattr(event, "combined_credibility", None)
+    if not value:
+        value = getattr(getattr(event, "verification", None), "credibility_score", None)
+    return max(0.0, min(1.0, float(value))) if value is not None else 0.5
+
+
 def run(
     route_id: str,
     enriched_events: list[EnrichedEvent],
@@ -80,7 +88,7 @@ def run(
             event_id=ev.event_id,
             intensity_score=ev.ml.intensity_score,
             event_label=ev.ml.label,
-            classifier_confidence=ev.ml.label_confidence,
+            classifier_confidence=ev.ml.label_confidence * reliability(ev),
             event_time=ev.published_at,
             distance_km=distance,
             reference_time=reference_time,
@@ -209,8 +217,8 @@ async def analyze_route_real(
         "origin":        route_result.origin.display_name,
         "destination":   route_result.destination.display_name,
         "alerts_count":  len(enriched_events),
-        "safety_score":  safety_score,
-        "status":        risk_output.risk_band,
+        "safety_score":  safety_score if enriched_events else None,
+        "status":        risk_output.risk_band if enriched_events else "INSUFFICIENT_DATA",
         "total_distance_km": route_result.total_distance_km,
         "events":        events_payload[:50],   # cap display list
         "risk_detail":   risk_output.explanation,
@@ -231,8 +239,8 @@ def _generate_risk_message(alerts: int, risk_score: float, mode: str) -> str:
     mode_label = mode.capitalize()
     if risk_score < 0.25:
         if alerts == 0:
-            return f"No significant geopolitical risk along {mode_label} route"
-        return f"Minor events detected near {mode_label} corridor — route considered safe"
+            return "Insufficient incident evidence; safety unknown."
+        return f"Minor events detected near {mode_label} corridor; verify current conditions"
     if risk_score < 0.50:
         return f"Moderate geopolitical risk on {mode_label} route" + (
             f" — {alerts} event(s) detected" if alerts else " — active risk zones on route"
@@ -383,8 +391,8 @@ async def analyze_multi_mode(
             )
 
             mode_result: dict[str, Any] = {
-                "status":       risk_output.risk_band,
-                "safety_score": safety_score,
+                "status":       risk_output.risk_band if enriched_events else "INSUFFICIENT_DATA",
+                "safety_score": safety_score if enriched_events else None,
                 "alerts":       len(enriched_events),
                 "message":      message,
                 "distance_km":  route_result.total_distance_km,
@@ -404,7 +412,7 @@ async def analyze_multi_mode(
                 "status": "ERROR",
                 "safety_score": None,
                 "alerts": 0,
-                "message": f"Analysis failed: {exc}",
+                "message": "Analysis unavailable",
                 "distance_km": routes[mode].total_distance_km if routes[mode] else None,
             }
 
@@ -413,7 +421,7 @@ async def analyze_multi_mode(
     if valid_modes:
         safest_mode = max(valid_modes, key=lambda m: valid_modes[m]["safety_score"])
     else:
-        safest_mode = "air"
+        safest_mode = "unavailable"
 
     return {
         "origin":             origin_geo.display_name,
@@ -468,6 +476,15 @@ def _build_evidence_payload(
             credibility = None
 
         evidence.append({
+            "event_id": ev.event_id,
+            "provider": ev.source,
+            "time_basis": "first_seen" if ev.source == "gdelt" else "published",
+            "source_weight": reliability(ev),
+            "ingested_at": ev.ingested_at.isoformat(),
+            "seeded": ev.source == "seed",
+            "classification_method": ev.ml.classification_method,
+            "intensity_method": ev.ml.intensity_method,
+            "ner_method": ev.ml.ner_method,
             "headline":    ev.raw_text[:150].strip() + ("…" if len(ev.raw_text) > 150 else ""),
             "source_url":  source_url,
             "source_urls": source_urls,
@@ -593,8 +610,7 @@ async def analyze_multi_mode_v5(
 
             # Filter out seed events (Log7: purge synthetic data)
             enriched_events = [e for e in enriched_events if getattr(e, "source", "") != "seed"]
-            distances_km = {eid: d for eid, d in distances_km.items()
-                           if any(e.event_id == eid for e in enriched_events)}
+            distances_km = {e.event_id: distances_km[e.event_id] for e in enriched_events}
 
             logger.info("[%s] %d real events, %d zone intersections, zone_risk=%.2f",
                         mode, len(enriched_events), len(zone_intersections), zone_risk)
@@ -615,28 +631,6 @@ async def analyze_multi_mode_v5(
             else:
                 final_risk = 0.0
 
-            # Log10: Source corroboration — multi-source confirmation boosts risk
-            if enriched_events:
-                unique_sources = set()
-                max_corroboration = 1
-                for e in enriched_events:
-                    publishers = getattr(e, "publishers", []) or []
-                    if publishers:
-                        unique_sources.update(publishers)
-                    else:
-                        src = getattr(e, 'source', '') or ''
-                        if src:
-                            unique_sources.add(src)
-                    max_corroboration = max(
-                        max_corroboration,
-                        int(getattr(e, "corroboration_count", 1) or 1),
-                    )
-                n_sources = len(unique_sources)
-                if n_sources >= 3 or max_corroboration >= 3:
-                    final_risk = min(final_risk * 1.15, 1.0)  # 3+ sources = high corroboration
-                elif n_sources <= 1 and len(enriched_events) <= 2:
-                    final_risk *= 0.90  # single source, few events = lower confidence
-
             final_risk = round(min(final_risk, 1.0), 4)
             safety_score = round(1.0 - final_risk, 4)
             risk_band = _risk_band(final_risk)
@@ -646,15 +640,23 @@ async def analyze_multi_mode_v5(
             )
 
             # Build evidence payload
-            evidence = _build_evidence_payload(enriched_events, distances_km, limit=5)
+            evidence = _build_evidence_payload(enriched_events, distances_km, limit=len(enriched_events))
 
             mode_results[mode] = {
-                "status":             risk_band,
+                "status": risk_band if enriched_events else "INSUFFICIENT_DATA",
+                "degraded": not enriched_events or route_result.method == "estimated",
+                "geometry_method": route_result.method,
+                "model_version": "event-zone-v2",
+                "factors": risk_output.explanation,
+                "radius_km": radius_km,
+                "min_confidence": min_confidence,
+                "cached": False,
+                "ai_generated": False,
                 "alerts":             len(enriched_events),
-                "risk_score":         final_risk,
-                "safety_score":       safety_score,
+                "risk_score":         final_risk if enriched_events else None,
+                "safety_score":       safety_score if enriched_events else None,
                 "distance_km":        route_result.total_distance_km,
-                "message":            message,
+                "message":            message if enriched_events else "Insufficient recent evidence; safety unknown.",
                 "zone_risk":          round(zone_risk, 4),
                 "event_risk":         round(event_risk, 4),
                 "zone_intersections": zone_intersections,
@@ -667,7 +669,7 @@ async def analyze_multi_mode_v5(
                 "status": "ERROR",
                 "alerts": 0,
                 "risk_score": None,
-                "message": f"Analysis failed: {exc}",
+                "message": "Analysis unavailable",
                 "distance_km": routes[mode].total_distance_km if routes[mode] else None,
                 "zone_intersections": [],
                 "events": [],
@@ -678,7 +680,7 @@ async def analyze_multi_mode_v5(
     if valid_modes:
         safest_mode = max(valid_modes, key=lambda m: valid_modes[m]["safety_score"])
     else:
-        safest_mode = "air"
+        safest_mode = "unavailable"
 
     return {
         "origin":             origin_geo.display_name,
@@ -701,6 +703,7 @@ async def analyze_single_mode_v5(
     mongo_collection,
     radius_km: float = 50.0,
     min_confidence: float = 0.50,
+    geometry: list[tuple[float, float]] | None = None,
 ) -> dict[str, Any]:
     """
     Single-mode evidence-enriched analysis.
@@ -730,13 +733,29 @@ async def analyze_single_mode_v5(
 
     # ── Step 1: Geocode (cached via LRU) ─────────────────────────────────
     geo_start = _time.time()
-    origin_geo = await asyncio.to_thread(geocode, origin)
-    if origin_geo is None:
-        raise ValueError(f"Could not geocode origin: '{origin}'")
+    supplied = None
+    if geometry is not None:
+        from core.geo.route import RouteResult, GeocodedLocation
+        from storage.repository import _haversine_km
+        if not 2 <= len(geometry) <= 5000 or any(
+            not (-180 <= lon <= 180 and -90 <= lat <= 90) for lon, lat in geometry
+        ):
+            raise ValueError("Invalid GeoJSON coordinates")
+        points = [(lat, lon) for lon, lat in geometry]
+        length = sum(_haversine_km(*x, *y) for x, y in zip(points, points[1:]))
+        if not 0 < length <= 50000:
+            raise ValueError("Invalid route length")
+        origin_geo = GeocodedLocation(origin, *points[0], origin)
+        dest_geo = GeocodedLocation(destination, *points[-1], destination)
+        supplied = RouteResult(origin_geo, dest_geo, points, length, "supplied")
+    else:
+        origin_geo = await asyncio.to_thread(geocode, origin)
+        if origin_geo is None:
+            raise ValueError(f"Could not geocode origin: '{origin}'")
 
-    dest_geo = await asyncio.to_thread(geocode, destination)
-    if dest_geo is None:
-        raise ValueError(f"Could not geocode destination: '{destination}'")
+        dest_geo = await asyncio.to_thread(geocode, destination)
+        if dest_geo is None:
+            raise ValueError(f"Could not geocode destination: '{destination}'")
     timings["geocoding_ms"] = round((_time.time() - geo_start) * 1000, 1)
 
     logger.info(
@@ -756,7 +775,7 @@ async def analyze_single_mode_v5(
     route_result = None
     try:
         gen_fn = route_generators[mode]
-        route_result = await asyncio.to_thread(
+        route_result = supplied or await asyncio.to_thread(
             lambda: get_or_generate_route(mode, origin_geo, dest_geo, gen_fn)
         )
         logger.info(
@@ -812,8 +831,7 @@ async def analyze_single_mode_v5(
 
             # Filter out seed events
             enriched_events = [e for e in enriched_events if getattr(e, "source", "") != "seed"]
-            distances_km = {eid: d for eid, d in distances_km.items()
-                           if any(e.event_id == eid for e in enriched_events)}
+            distances_km = {e.event_id: distances_km[e.event_id] for e in enriched_events}
 
             logger.info("[%s] %d real events, %d zone intersections, zone_risk=%.2f",
                         mode, len(enriched_events), len(zone_intersections), zone_risk)
@@ -834,43 +852,29 @@ async def analyze_single_mode_v5(
             else:
                 final_risk = 0.0
 
-            # Source corroboration
-            if enriched_events:
-                unique_sources = set()
-                max_corroboration = 1
-                for e in enriched_events:
-                    publishers = getattr(e, "publishers", []) or []
-                    if publishers:
-                        unique_sources.update(publishers)
-                    else:
-                        src = getattr(e, 'source', '') or ''
-                        if src:
-                            unique_sources.add(src)
-                    max_corroboration = max(
-                        max_corroboration,
-                        int(getattr(e, "corroboration_count", 1) or 1),
-                    )
-                n_sources = len(unique_sources)
-                if n_sources >= 3 or max_corroboration >= 3:
-                    final_risk = min(final_risk * 1.15, 1.0)
-                elif n_sources <= 1 and len(enriched_events) <= 2:
-                    final_risk *= 0.90
-
             final_risk = round(min(final_risk, 1.0), 4)
             safety_score = round(1.0 - final_risk, 4)
             risk_band = _risk_band(final_risk)
             timings["risk_aggregation_ms"] = round((_time.time() - agg_start) * 1000, 1)
 
             message = _generate_risk_message(len(enriched_events), final_risk, mode)
-            evidence = _build_evidence_payload(enriched_events, distances_km, limit=5)
+            evidence = _build_evidence_payload(enriched_events, distances_km, limit=len(enriched_events))
 
             mode_result = {
-                "status":             risk_band,
+                "status": risk_band if enriched_events else "INSUFFICIENT_DATA",
+                "degraded": not enriched_events or route_result.method == "estimated",
+                "geometry_method": route_result.method,
+                "model_version": "event-zone-v2",
+                "factors": risk_output.explanation,
+                "radius_km": radius_km,
+                "min_confidence": min_confidence,
+                "cached": False,
+                "ai_generated": False,
                 "alerts":             len(enriched_events),
-                "risk_score":         final_risk,
-                "safety_score":       safety_score,
+                "risk_score":         final_risk if enriched_events else None,
+                "safety_score":       safety_score if enriched_events else None,
                 "distance_km":        route_result.total_distance_km,
-                "message":            message,
+                "message":            message if enriched_events else "Insufficient recent evidence; safety unknown.",
                 "zone_risk":          round(zone_risk, 4),
                 "event_risk":         round(event_risk, 4),
                 "zone_intersections": zone_intersections,
@@ -883,7 +887,7 @@ async def analyze_single_mode_v5(
                 "status": "ERROR",
                 "alerts": 0,
                 "risk_score": None,
-                "message": f"Analysis failed: {exc}",
+                "message": "Analysis unavailable",
                 "distance_km": route_result.total_distance_km if route_result else None,
                 "zone_intersections": [],
                 "events": [],
@@ -892,7 +896,7 @@ async def analyze_single_mode_v5(
     timings["total_ms"] = round((_time.time() - total_start) * 1000, 1)
 
     # Determine recommendation (single-mode always recommends itself)
-    recommended = mode if mode_result.get("safety_score") is not None else "air"
+    recommended = mode if mode_result.get("safety_score") is not None else "unavailable"
 
     return {
         "origin":             origin_geo.display_name,

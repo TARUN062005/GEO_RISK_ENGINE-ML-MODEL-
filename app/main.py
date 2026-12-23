@@ -90,6 +90,7 @@ _app_state = {
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup / shutdown lifecycle."""
+    app.state.events = None
     _app_state["start_time"] = time.time()
     logger.info("Geo-Intelligence Engine API starting...")
 
@@ -108,15 +109,16 @@ async def lifespan(app: FastAPI):
         from motor.motor_asyncio import AsyncIOMotorClient
         from config.settings import MONGO_URI, MONGO_DB, MONGO_COLLECTION
         from ingestion.realtime_worker import _ensure_indexes
-        _app_state["mongo_client"] = AsyncIOMotorClient(MONGO_URI)
+        _app_state["mongo_client"] = AsyncIOMotorClient(MONGO_URI, tz_aware=True, serverSelectionTimeoutMS=3000, maxPoolSize=30)
         collection = _app_state["mongo_client"][MONGO_DB][MONGO_COLLECTION]
         await _app_state["mongo_client"].admin.command("ping")
         await _ensure_indexes(collection)
+        app.state.events = collection
         _app_state["ready"] = True
         logger.info("MongoDB connected.")
     except Exception as exc:
         _app_state["ready"] = False
-        logger.warning("MongoDB connection failed: %s", exc)
+        logger.warning("MongoDB unavailable: %s", type(exc).__name__)
 
     yield
 
@@ -223,7 +225,7 @@ async def health(request: Request):
 @app.get("/ready", response_model=ReadyResponse)
 async def ready(request: Request):
     client = _app_state.get("mongo_client")
-    if client is None:
+    if client is None or not _app_state["ready"]:
         raise HTTPException(status_code=503, detail="not_ready")
     try:
         await client.admin.command("ping")
@@ -259,7 +261,7 @@ async def _run_analysis(req: AnalyzeRequest, request: Request):
     start = time.time()
 
     client = _app_state.get("mongo_client")
-    if client is None:
+    if client is None or not _app_state["ready"]:
         raise HTTPException(503, "MongoDB not connected")
 
     from config.settings import MONGO_DB, MONGO_COLLECTION

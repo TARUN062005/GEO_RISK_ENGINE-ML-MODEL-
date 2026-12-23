@@ -193,3 +193,5 @@ def validate_environment() -> None:
         RSS_INTERVAL_SECONDS, GDELT_INTERVAL_SECONDS,
         NEWSAPI_INTERVAL_SECONDS, GNEWS_INTERVAL_SECONDS,
     )
+
+OSMNX_MAX_DISTANCE_KM = min(50, max(0, float(os.environ.get("OSMNX_MAX_DISTANCE_KM", "15"))))

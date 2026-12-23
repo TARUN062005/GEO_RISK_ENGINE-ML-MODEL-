@@ -132,9 +132,12 @@ def compute(events: list[EventFeatures]) -> RiskScore:
 
     # Dominant label = most common label in top-50% events
     top_half = [ev.event_label for ev, _ in adjusted[: max(1, len(adjusted) // 2)]]
-    dominant_label = max(set(top_half), key=top_half.count)
+    dominant_label = max(sorted(set(top_half)), key=top_half.count)
 
     explanation = {
+        "contributions": [{"event_id": ev.event_id, "recency": ev.recency_weight,
+                           "proximity": ev.proximity_weight, "effective_confidence": ev.classifier_confidence,
+                           "adjusted": round(score, 6)} for ev, score in adjusted],
         "max_adjusted_score": round(max_score, 6),
         "trimmed_mean_score": round(trimmed, 6),
         "blend_max_weight":   BLEND_MAX_WEIGHT,

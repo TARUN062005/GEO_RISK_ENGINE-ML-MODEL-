@@ -9,7 +9,7 @@ scoring — it reads what ingestion already wrote.
 
 MongoDB collection: geo_events
 Index: 2dsphere on location.coordinates
-       TTL on published_at (configurable)
+       TTL on ingested_at (configurable)
        Compound: (label, intensity_score) for fast filtering
 """
 

@@ -18,3 +18,10 @@ logs/
 
 mongo_data/
 redis_data/
+
+/cache/
+.quota_state/
+*.code-workspace
+*.pem
+*.key
+*.pkl

@@ -5,7 +5,7 @@ Road / Land Route Generator (Log4)
 
 Road routes follow overland corridors through continental land masses.
 Strategy:
-  1. Short routes (< 800 km):  osmnx shortest-path on road network graph
+  1. Short routes (within configured threshold):  osmnx shortest-path on road network graph
   2. Long routes (> 800 km):   land-corridor interpolation via continental
                                waypoints (osmnx impractical across continents)
 
@@ -35,7 +35,7 @@ from storage.repository import _haversine_km
 logger = logging.getLogger(__name__)
 
 # Distance threshold below which osmnx is attempted (km)
-OSMNX_MAX_DISTANCE_KM = -1.0
+from config.settings import OSMNX_MAX_DISTANCE_KM
 
 # ---------------------------------------------------------------------------
 # Continental transit hub waypoints
@@ -131,7 +131,7 @@ def _try_osmnx(
     destination: GeocodedLocation,
 ) -> list[tuple[float, float]] | None:
     """
-    Attempt osmnx road-network routing for short (< 800 km) routes.
+    Attempt osmnx road-network routing for short (within configured threshold) routes.
     Returns None if osmnx is unavailable or route fails.
     """
     try:
@@ -139,19 +139,22 @@ def _try_osmnx(
         import networkx as nx  # type: ignore
 
         # Download drive network around the midpoint bounding box
-        north = max(origin.lat, destination.lat) + 0.5
-        south = min(origin.lat, destination.lat) - 0.5
-        east  = max(origin.lon, destination.lon) + 0.5
-        west  = min(origin.lon, destination.lon) - 0.5
+        north = max(origin.lat, destination.lat) + 0.025
+        south = min(origin.lat, destination.lat) - 0.025
+        east  = max(origin.lon, destination.lon) + 0.025
+        west  = min(origin.lon, destination.lon) - 0.025
 
-        G = ox.graph_from_bbox(
-            (north, south, east, west),
-            network_type="drive",
-            simplify=True,
-        )
+        if east - west > 1 or north > 90 or south < -90:
+            return None
+        import inspect
+        ox.settings.requests_timeout = 12
+        if "bbox" in inspect.signature(ox.graph_from_bbox).parameters and int(ox.__version__.split(".")[0]) >= 2:
+            G = ox.graph_from_bbox((west, south, east, north), network_type="drive")
+        else:
+            G = ox.graph_from_bbox(north, south, east, west, network_type="drive")
 
-        orig_node = ox.nearest_nodes(G, origin.lon,      origin.lat)
-        dest_node = ox.nearest_nodes(G, destination.lon, destination.lat)
+        orig_node = ox.distance.nearest_nodes(G, origin.lon,      origin.lat)
+        dest_node = ox.distance.nearest_nodes(G, destination.lon, destination.lat)
 
         path_nodes = nx.shortest_path(G, orig_node, dest_node, weight="length")
 
@@ -173,7 +176,7 @@ def generate_road_route(
     """
     Generate an overland road/rail corridor route.
 
-    Short routes (< 800 km): attempts osmnx real road network.
+    Short routes (within configured threshold): attempts osmnx real road network.
     Long routes: uses continental hub waypoints.
     Fallback: great-circle.
 
@@ -196,9 +199,14 @@ def generate_road_route(
     waypoints: list[tuple[float, float]] | None = None
 
     # Attempt osmnx for short routes
-    if total_km <= OSMNX_MAX_DISTANCE_KM:
+    if 0 < total_km <= OSMNX_MAX_DISTANCE_KM:
         waypoints = _try_osmnx(origin, destination)
 
+    if not waypoints or len(waypoints) < 2 or any(
+        not (-90 <= lat <= 90 and -180 <= lon <= 180) for lat, lon in waypoints
+    ):
+        waypoints = None
+    method = "osmnx" if waypoints else "estimated"
     # Land corridor for long routes or osmnx fallback
     if waypoints is None:
         logger.info(
@@ -219,4 +227,5 @@ def generate_road_route(
         destination=destination,
         waypoints=waypoints,
         total_distance_km=round(route_km, 1),
+        method=method,
     )

@@ -162,7 +162,9 @@ def _heuristic_classify(text: str) -> ClassificationResult:
     Normalizes to [0, 1] confidence range.
     Returns the category with highest weighted score.
     """
-    lower = text.lower()
+    # Normalize typographic variants without changing the original evidence.
+    import unicodedata
+    lower = " ".join(unicodedata.normalize("NFKC", text).casefold().replace("‑", "-").split())
     scores: dict[str, float] = {}
 
     for label, patterns in _COMPILED_RULES:

@@ -46,6 +46,7 @@ def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     dphi = math.radians(lat2 - lat1)
     dlam = math.radians(lon2 - lon1)
     a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlam / 2) ** 2
+    a = min(1.0, max(0.0, a))
     return R * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 
@@ -62,23 +63,20 @@ def _sample_route_waypoints(
     Ensures we query at most one point per `spacing_km`.
     Always includes first and last point.
     """
-    if len(route) <= 2:
-        return list(route)
-
-    waypoints: list[tuple[float, float]] = [route[0]]
-    accumulated = 0.0
-
-    for i in range(1, len(route)):
-        prev = route[i - 1]
-        curr = route[i]
-        accumulated += _haversine_km(prev[0], prev[1], curr[0], curr[1])
-        if accumulated >= spacing_km:
-            waypoints.append(curr)
-            accumulated = 0.0
-
+    if not route or spacing_km <= 0:
+        raise ValueError("Route and positive spacing required")
+    waypoints = [route[0]]
+    remaining = spacing_km
+    for a, b in zip(route, route[1:]):
+        length = _haversine_km(*a, *b)
+        delta = (b[1] - a[1] + 180) % 360 - 180
+        while remaining < length:
+            f = remaining / length
+            waypoints.append((a[0] + f * (b[0] - a[0]), (a[1] + f * delta + 180) % 360 - 180))
+            remaining += spacing_km
+        remaining -= length
     if waypoints[-1] != route[-1]:
         waypoints.append(route[-1])
-
     return waypoints
 
 
@@ -125,10 +123,16 @@ async def get_events_near_route(
           - list[EnrichedEvent]: deduplicated events near route
           - dict[str, float]:   {event_id → distance_km from route}
     """
-    waypoints = _sample_route_waypoints(route)
+    from datetime import datetime, timezone, timedelta
+    from config.settings import MAX_EVENT_AGE_HOURS
+    now = datetime.now(timezone.utc)
+    length = sum(_haversine_km(*a, *b) for a, b in zip(route, route[1:]))
+    spacing = max(length / 100, min(radius_km, WAYPOINT_SPACING_KM))
+    waypoints = _sample_route_waypoints(route, spacing)
+    dense = _sample_route_waypoints(route, max(1, length / 5000))
     logger.info("Route sampled: %d waypoints (spacing=%.0f km)", len(waypoints), WAYPOINT_SPACING_KM)
 
-    radius_meters = radius_km * 1000.0
+    radius_meters = (radius_km + spacing / 2) * 1000.0
     seen_ids: set[str] = set()
     raw_docs: list[dict[str, Any]] = []
 
@@ -141,19 +145,21 @@ async def get_events_near_route(
                         "$maxDistance": radius_meters,
                     }
                 },
+                "published_at": {"$gte": now - timedelta(hours=MAX_EVENT_AGE_HOURS), "$lte": now},
+                "source": {"$ne": "seed"},
+                "seeded": {"$ne": True},
                 "ml.label_confidence": {"$gte": min_label_confidence},
                 "schema_version": {"$gte": "2"},          # Log2+ schema only
             },
-            limit=max_results // max(len(waypoints), 1),
+            limit=max(1, math.ceil(max_results * 2 / len(waypoints))),
         )
         async for doc in cursor:
-            eid = str(doc.get("_id", ""))
+            eid = str(doc.get("canonical_event_id") or doc.get("_id", ""))
             if eid not in seen_ids:
                 seen_ids.add(eid)
                 raw_docs.append(doc)
 
-        if len(raw_docs) >= max_results:
-            break
+
 
     logger.info("Geo query returned %d unique events.", len(raw_docs))
 
@@ -166,10 +172,13 @@ async def get_events_near_route(
             ev = from_mongo_doc(doc)
             # Distance from event to nearest point on route
             ev_lon, ev_lat = ev.location.coordinates
-            dist = _min_distance_to_route(ev_lat, ev_lon, route)
+            dist = _min_distance_to_route(ev_lat, ev_lon, dense)
+            if dist > radius_km:
+                continue
             events.append(ev)
             distances[ev.event_id] = round(dist, 3)
         except Exception as exc:
             logger.warning("Failed to deserialize event %s: %s", doc.get("_id"), exc)
 
-    return events, distances
+    events.sort(key=lambda e: distances[e.event_id])
+    return events[:max_results], distances

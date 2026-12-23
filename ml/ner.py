@@ -56,7 +56,8 @@ class NERResult:
         seen: set[str] = set()
         out: list[str] = []
         for ent in self.entities:
-            norm = ent.text.strip().title()
+            norm = " ".join(ent.text.split())
+            norm = norm if norm.isupper() and len(norm) <= 5 else norm.title()
             if norm not in seen:
                 seen.add(norm)
                 out.append(norm)
@@ -107,7 +108,7 @@ class SpacyNER:
                 confidence=1.0,
             )
             for ent in doc.ents
-            if ent.label_ in {"GPE", "LOC", "FAC", "NORP"}
+            if ent.label_ in {"GPE", "LOC", "FAC"}
         ]
         return NERResult(entities=entities, method="spacy")
 

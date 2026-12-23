@@ -192,7 +192,7 @@ def build_event_features(
     """
     recency = compute_recency_weight(event_time, reference_time)
     proximity = compute_proximity_weight(distance_km)
-    composite = compute_composite_risk(intensity_score, recency, proximity)
+    composite = compute_composite_risk(intensity_score, recency, proximity) * max(0.0, min(1.0, classifier_confidence))
 
     return EventFeatures(
         event_id=event_id,

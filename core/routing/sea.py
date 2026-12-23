@@ -99,6 +99,7 @@ def generate_sea_route(
             destination=destination,
             waypoints=waypoints,
             total_distance_km=round(float(total_km), 1),
+            method="searoute",
         )
 
     except Exception as exc:

@@ -13,7 +13,7 @@ NO ML logic. NO model imports. Read-only API (Log2 principle preserved).
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import Request, APIRouter, HTTPException, Depends
 from pydantic import BaseModel, Field
 
 router = APIRouter()
@@ -24,6 +24,7 @@ router = APIRouter()
 # ---------------------------------------------------------------------------
 
 class AnalyzeRequest(BaseModel):
+    geometry: list[tuple[float, float]] | None = Field(None, min_length=2, max_length=5000)
     origin: str = Field(..., min_length=2, examples=["Mumbai, India"])
     destination: str = Field(..., min_length=2, examples=["Cairo, Egypt"])
     radius_km: float = Field(default=50.0, ge=10.0, le=500.0)
@@ -43,7 +44,7 @@ class AnalyzeResponse(BaseModel):
     origin: str
     destination: str
     alerts_count: int
-    safety_score: float
+    safety_score: float | None
     status: str
     total_distance_km: float
     events: list[EventAlert]
@@ -54,21 +55,12 @@ class AnalyzeResponse(BaseModel):
 # Dependency: MongoDB collection
 # ---------------------------------------------------------------------------
 
-async def get_mongo_collection():
-    """
-    Dependency injector for the MongoDB collection.
-    In production wire this to app.deps.get_db().
-    """
-    from motor.motor_asyncio import AsyncIOMotorClient  # type: ignore
-    import os
-    uri = os.environ.get("MONGO_URI", "mongodb://localhost:27017")
-    client = AsyncIOMotorClient(uri)
-    return client["geo_risk"]["geo_events"]
+async def get_mongo_collection(request: Request):
+    collection = getattr(request.app.state, "events", None)
+    if collection is None:
+        raise HTTPException(503, "Event database unavailable")
+    return collection
 
-
-# ---------------------------------------------------------------------------
-# Route handler
-# ---------------------------------------------------------------------------
 
 @router.post("/analyze", response_model=AnalyzeResponse)
 async def analyze_route(
@@ -104,6 +96,7 @@ async def analyze_route(
 
 class EvidenceEvent(BaseModel):
     """Single event with full evidence provenance (Log5)."""
+    model_config = {"extra": "allow"}
     headline: str
     source_url: str = ""
     image_url: str | None = None
@@ -131,6 +124,7 @@ class ZoneIntersection(BaseModel):
 
 class ModeResult(BaseModel):
     """Risk result for a single transport mode (Log5)."""
+    model_config = {"extra": "allow"}
     status: str
     alerts: int = 0
     risk_score: float | None = None
@@ -207,6 +201,7 @@ async def analyze_single_mode_v5_endpoint(
             mongo_collection=collection,
             radius_km=body.radius_km,
             min_confidence=body.min_confidence,
+            geometry=body.geometry,
         )
         return result
     except ValueError as exc:

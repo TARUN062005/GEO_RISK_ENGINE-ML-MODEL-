@@ -17,6 +17,9 @@ from __future__ import annotations
 import logging
 import math
 import time
+import threading
+
+_geocode_lock = threading.Lock()
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Optional
@@ -50,8 +53,9 @@ def geocode(location_query: str) -> Optional[GeocodedLocation]:
 
         geolocator = Nominatim(user_agent="geo-risk-engine/1.0")
 
-        time.sleep(1.0)   # Nominatim rate limit: 1 req/sec
-        result = geolocator.geocode(location_query, timeout=10)
+        with _geocode_lock:
+            time.sleep(1.0)
+            result = geolocator.geocode(location_query, timeout=10)
 
         if result is None:
             logger.warning("Nominatim returned no result for: %s", location_query)
@@ -140,6 +144,7 @@ class RouteResult:
     destination: GeocodedLocation
     waypoints: list[tuple[float, float]]   # (lat, lon) pairs
     total_distance_km: float
+    method: str = "estimated"
 
 
 def generate_route(origin_query: str, destination_query: str) -> RouteResult:
