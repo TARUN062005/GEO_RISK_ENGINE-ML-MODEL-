@@ -575,11 +575,7 @@ async def analyze_multi_mode_v5(
     # ── Step 3: Independent analysis per mode with zone-aware risk ────────
     mode_results: dict[str, Any] = {}
 
-    def _risk_band(score: float) -> str:
-        if score < 0.25: return "LOW"
-        if score < 0.50: return "MEDIUM"
-        if score < 0.75: return "HIGH"
-        return "CRITICAL"
+    from config.policy import band as _risk_band
 
     for mode, route_result in routes.items():
         if route_result is None:
@@ -785,11 +781,7 @@ async def analyze_single_mode_v5(
     timings["route_generation_ms"] = round((_time.time() - route_start) * 1000, 1)
 
     # ── Step 3: Analyze the single mode ──────────────────────────────────
-    def _risk_band(score: float) -> str:
-        if score < 0.25: return "LOW"
-        if score < 0.50: return "MEDIUM"
-        if score < 0.75: return "HIGH"
-        return "CRITICAL"
+    from config.policy import band as _risk_band
 
     mode_result: dict[str, Any]
 

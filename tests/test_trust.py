@@ -17,3 +17,12 @@ def test_rule_index():
 def test_empty_is_distinct_from_failure():
     from ingestion.result import Batch
     assert [Batch(status=s).status for s in ('ok','failed','rate_limited')] == ['ok','failed','rate_limited']
+
+def test_legacy_geometry_contract():
+    from app.routes.analyze import AnalyzeRequest
+    import pytest
+    from pydantic import ValidationError
+    request = dict(origin="One", destination="Two", mode="road")
+    assert AnalyzeRequest(**request,geometry=[[80,16],[81,17]]).geometry[0] == (80,16)
+    with pytest.raises(ValidationError):
+        AnalyzeRequest(**request,geometry=[[80,16]]*5001)

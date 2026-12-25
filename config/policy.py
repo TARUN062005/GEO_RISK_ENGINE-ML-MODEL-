@@ -46,3 +46,10 @@ ZONE_BASE_RISK: dict[str, float] = {
     "Red Sea Drone Corridor":     0.60,
     "Persian Gulf Air Defense Corridor": 0.45,
 }
+
+
+def band(score: float) -> str:
+    if score < 0.25: return "LOW"
+    if score < 0.50: return "MEDIUM"
+    if score < 0.75: return "HIGH"
+    return "CRITICAL"
