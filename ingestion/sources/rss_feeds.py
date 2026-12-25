@@ -176,19 +176,23 @@ async def fetch_rss_events(max_per_feed: int = 30) -> list[dict]:
     headers = {"User-Agent": _USER_AGENT}
 
     async with httpx.AsyncClient(timeout=20, follow_redirects=True, headers=headers) as client:
-        for feed in RSS_FEEDS:
+        import asyncio
+        slots = asyncio.Semaphore(4)
+
+        async def fetch_one(feed):
             feed_name = feed["name"]
 
             # Log15: Check feed health before fetching
             if not should_fetch_feed(feed_name, feed["url"]):
                 feed_stats["suppressed"] += 1
-                continue
+                return
 
             feed_stats["active"] += 1
             health = get_feed_health(feed_name, feed["url"])
 
             try:
-                resp = await client.get(feed["url"])
+                async with slots:
+                    resp = await asyncio.wait_for(client.get(feed["url"]), timeout=10)
                 resp.raise_for_status()
 
                 items = _parse_rss_xml(resp.text, feed)
@@ -226,7 +230,7 @@ async def fetch_rss_events(max_per_feed: int = 30) -> list[dict]:
                     "[RSS] %s: HTTP %d (%d consecutive failures)",
                     feed_name, status_code, health.consecutive_failures,
                 )
-                continue
+                return
             except Exception as exc:
                 health.record_failure(str(exc))
                 feed_stats["failed"] += 1
@@ -234,7 +238,9 @@ async def fetch_rss_events(max_per_feed: int = 30) -> list[dict]:
                     "[RSS] %s failed: %s (%d consecutive failures)",
                     feed_name, exc, health.consecutive_failures,
                 )
-                continue
+                return
+
+        await asyncio.gather(*(fetch_one(feed) for feed in RSS_FEEDS))
 
     logger.info(
         "[RSS] Total: %d unique events from %d feeds "

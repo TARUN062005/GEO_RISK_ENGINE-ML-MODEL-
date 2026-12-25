@@ -118,7 +118,7 @@ async def fetch_latest_events(max_events: int = 25) -> list[RawEvent]:
                     if resp.status_code == 429:
                         wait = limiter.record_429()
 
-                        if not limiter.should_retry:
+                        if attempt + 1 >= MAX_RETRIES or not limiter.should_retry:
                             logger.warning(
                                 "[GDELT DOC] Rate limit: max retries exhausted or in cooldown. "
                                 "Giving up for this cycle."
@@ -139,6 +139,8 @@ async def fetch_latest_events(max_events: int = 25) -> list[RawEvent]:
                             "Backing off %.1fs with jitter.",
                             attempt + 1, MAX_RETRIES, wait,
                         )
+                        if wait > 10:
+                            return []  # Defer long cooldowns to the next ingestion cycle.
                         await asyncio.sleep(wait)
                         continue
 
@@ -151,9 +153,11 @@ async def fetch_latest_events(max_events: int = 25) -> list[RawEvent]:
                     if exc.response.status_code == 429:
                         # Already handled above, but just in case
                         wait = limiter.record_429()
-                        if not limiter.should_retry:
+                        if attempt + 1 >= MAX_RETRIES or not limiter.should_retry:
                             qm.record_failure("gdelt")
                             return []
+                        if wait > 10:
+                            return []  # Defer long cooldowns to the next ingestion cycle.
                         await asyncio.sleep(wait)
                         continue
 
@@ -165,6 +169,8 @@ async def fetch_latest_events(max_events: int = 25) -> list[RawEvent]:
                         exc.response.status_code, attempt + 1, MAX_RETRIES, wait,
                     )
                     if attempt < MAX_RETRIES - 1:
+                        if wait > 10:
+                            return []  # Defer long cooldowns to the next ingestion cycle.
                         await asyncio.sleep(wait)
                         continue
                     raise
@@ -177,6 +183,8 @@ async def fetch_latest_events(max_events: int = 25) -> list[RawEvent]:
                         attempt + 1, MAX_RETRIES, type(exc).__name__, wait,
                     )
                     if attempt < MAX_RETRIES - 1:
+                        if wait > 10:
+                            return []  # Defer long cooldowns to the next ingestion cycle.
                         await asyncio.sleep(wait)
                         continue
                     raise

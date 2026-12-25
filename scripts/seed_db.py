@@ -9,9 +9,8 @@ when GDELT ingestion hasn't been run yet.
 Events span multiple continents to exercise the dynamic routing pipeline.
 All events follow the EnrichedEvent v2 schema (Log2).
 
-Usage:
-    python scripts/seed_db.py
-    python scripts/seed_db.py --uri mongodb://localhost:27017 --count 50
+Development only: set APP_ENV=test and ALLOW_SYNTHETIC_EVENTS=1.
+Run python -m scripts.seed_db --db geo_risk_test against a local test server.
 """
 
 from __future__ import annotations
@@ -68,7 +67,14 @@ _SEED_EVENTS = [
 
 
 async def seed(mongo_uri: str, db: str, count: int) -> None:
-    client = AsyncIOMotorClient(mongo_uri)
+    import os
+    import re
+    if (os.getenv("APP_ENV") not in {"development", "test"}
+            or os.getenv("ALLOW_SYNTHETIC_EVENTS") != "1"
+            or not re.fullmatch(r"mongodb://(?:127[.]0[.]0[.]1|localhost)(?::[0-9]+)?/?", mongo_uri)
+            or not re.fullmatch(r"geo_risk_(?:test|dev)", db)):
+        raise RuntimeError("Seeding requires APP_ENV=test or development, ALLOW_SYNTHETIC_EVENTS=1 and a loopback geo_risk_test or geo_risk_dev database")
+    client = AsyncIOMotorClient(mongo_uri, directConnection=True)
     collection = client[db]["geo_events"]
 
     # Ensure 2dsphere index
@@ -121,7 +127,7 @@ async def seed(mongo_uri: str, db: str, count: int) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--uri",   default="mongodb://localhost:27017")
-    parser.add_argument("--db",    default="geo_risk")
+    parser.add_argument("--db",    default="geo_risk_test")
     parser.add_argument("--count", type=int, default=50)
     args = parser.parse_args()
     asyncio.run(seed(args.uri, args.db, args.count))

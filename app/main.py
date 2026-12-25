@@ -237,6 +237,55 @@ async def ready(request: Request):
         raise HTTPException(status_code=503, detail="not_ready")
 
 
+@app.get("/recent-incidents")
+async def recent_incidents():
+    from datetime import datetime, timezone, timedelta
+    from config.settings import MONGO_DB, MONGO_COLLECTION
+    client = _app_state.get("mongo_client")
+    if client is None:
+        raise HTTPException(status_code=503, detail="not_ready")
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=72)
+    cursor = client[MONGO_DB][MONGO_COLLECTION].find(
+        {"published_at": {"$gte": cutoff, "$lte": datetime.now(timezone.utc)},
+         "seeded": {"$ne": True}, "source": {"$nin": ["seed", "manual"]},
+         "ml.classification_method": {"$ne": "seed"}, "ml.label": {"$ne": "safe"}},
+        {k: 1 for k in ("representative_headline", "raw_text", "source_url", "publisher",
+                         "published_at", "ingested_at", "location.coordinates",
+                         "ml.label", "ml.label_confidence", "ml.intensity_score")}
+    ).sort("published_at", -1).limit(80)
+    events = []
+    async for row in cursor:
+        ml = row.get("ml", {})
+        point = row.get("location", {}).get("coordinates", [])
+        url = row.get("source_url") or ""
+        if len(point) != 2 or not ml.get("label") or not url.startswith(("https://", "http://")):
+            continue
+        events.append({
+            "event_id": str(row["_id"]), "location": [point[1], point[0]],
+            "headline": (row.get("representative_headline") or row.get("raw_text") or "")[:240],
+            "label": ml["label"], "confidence": ml.get("label_confidence"),
+            "intensity": ml.get("intensity_score"), "published_at": row["published_at"],
+            "ingested_at": row.get("ingested_at"), "publisher": row.get("publisher"),
+            "source_url": url,
+        })
+    return events
+
+
+@app.get("/worker-status")
+async def worker_status():
+    from datetime import datetime, timezone
+    from config.settings import MONGO_DB, MONGO_COLLECTION
+    client = _app_state.get("mongo_client")
+    if client is None:
+        return {"status": "unknown"}
+    row = await client[MONGO_DB].worker_status.find_one({"_id": MONGO_COLLECTION}, {"_id": 0})
+    if not row:
+        return {"status": "unknown"}
+    age = (datetime.now(timezone.utc) - row["completed"]).total_seconds()
+    status = "stale" if age > 2 * row["interval"] + 60 else "errors" if row["errors"] else "recent"
+    return {"status": status, **row}
+
+
 @app.get("/metrics")
 async def metrics_endpoint():
     """Log12: Full pipeline metrics — ingestion, ML, clustering, timings."""

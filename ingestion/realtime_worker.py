@@ -237,7 +237,7 @@ async def safe_mongo_write(collection, doc: dict, max_retries: int = 3, base_del
 # Multi-Source Fetch — Log15: Quota-Aware
 # ---------------------------------------------------------------------------
 
-async def _fetch_all_sources(max_per_source: int = 50) -> list[dict]:
+async def _fetch_all_sources(max_per_source: int = 50, failures=None) -> list[dict]:
     """
     Fetch events from all configured sources in parallel.
 
@@ -256,70 +256,45 @@ async def _fetch_all_sources(max_per_source: int = 50) -> list[dict]:
     # Log15: Log quota state at start of cycle
     logger.info("Quota state: %s", qm.status_summary())
 
-    # --- 1. GDELT (DOC API — Log11, hardened Log15) ---
-    # GDELT checks its own quota internally via gdelt.py
-    try:
-        gdelt_raw = await fetch_gdelt_events(max_events=max_per_source)
-        for raw in gdelt_raw:
-            url_hash = hashlib.sha256(
-                (raw.event_id + raw.text[:100]).encode()
-            ).hexdigest()[:16]
-
-            if url_hash not in seen_hashes:
-                seen_hashes.add(url_hash)
-                metrics.inc("dedup_cache_misses")
-                results.append({
-                    "event_id": raw.event_id,
-                    "text": raw.text,
-                    "source": "gdelt",
-                    "source_url": raw.source_url,
-                    "publisher": raw.publisher,
-                    "image_url": raw.image_url,
-                    "published_at": raw.published_at,
-                    "lat": raw.lat,
-                    "lon": raw.lon,
-                    "country_code": raw.country_code,
-                })
-            else:
-                metrics.inc("dedup_cache_hits")
-    except Exception as exc:
-        logger.warning("[GDELT] fetch failed (non-fatal): %s", exc)
-
-    # --- 2. RSS Feeds (Log15: with feed health monitoring) ---
-    # RSS has no quota limit — always fetch
-    if qm.can_fetch("rss"):
+    async def bounded(name, request):
         try:
-            rss_events = await fetch_rss_events(max_per_feed=max_per_source // 5)
-            qm.record_request("rss")
-            for ev in rss_events:
-                url_hash = hashlib.sha256(ev["event_id"].encode()).hexdigest()[:16]
-                if url_hash not in seen_hashes:
-                    seen_hashes.add(url_hash)
-                    metrics.inc("dedup_cache_misses")
-                    results.append(ev)
-                else:
-                    metrics.inc("dedup_cache_hits")
+            return await asyncio.wait_for(request, timeout=35)
         except Exception as exc:
-            logger.warning("[RSS] fetch failed: %s", exc)
-    else:
-        qm.log_skip("rss")
+            if failures is not None:
+                failures.append(name)
+            logger.warning("[%s] unavailable (%s)", name, type(exc).__name__)
+            return []
 
-    # --- 3. News APIs (Log15: quota-aware — handled internally by newsapi.py) ---
-    api_count_before = len(results)
-    try:
-        api_events = await fetch_news_api_events(max_total=max_per_source)
-        for ev in api_events:
-            url_hash = hashlib.sha256(ev["event_id"].encode()).hexdigest()[:16]
-            if url_hash not in seen_hashes:
-                seen_hashes.add(url_hash)
-                metrics.inc("dedup_cache_misses")
-                results.append(ev)
-            else:
-                metrics.inc("dedup_cache_hits")
-    except Exception as exc:
-        logger.warning("[NewsAPI/GNews] fetch failed: %s", exc)
+    async def rss():
+        if not qm.can_fetch("rss"):
+            qm.log_skip("rss")
+            return []
+        qm.record_request("rss")
+        return await fetch_rss_events(max_per_feed=max(1, max_per_source // 5))
 
-    api_count = len(results) - api_count_before
+    # Independent deadlines keep provider backoff from blocking other feeds.
+    gdelt, feeds, news = await asyncio.gather(
+        bounded("GDELT", fetch_gdelt_events(max_events=max_per_source)),
+        bounded("RSS", rss()),
+        bounded("NewsAPI/GNews", fetch_news_api_events(max_total=max_per_source)),
+    )
+    normalized = [{
+        "event_id": raw.event_id, "text": raw.text, "source": "gdelt",
+        "source_url": raw.source_url, "publisher": raw.publisher,
+        "image_url": raw.image_url, "published_at": raw.published_at,
+        "lat": raw.lat, "lon": raw.lon, "country_code": raw.country_code,
+    } for raw in gdelt]
+    for event in [*normalized, *feeds, *news]:
+        identity = event.get("source_url") or event.get("event_id")
+        if not identity:
+            continue
+        url_hash = hashlib.sha256(identity.encode()).hexdigest()[:16]
+        if url_hash in seen_hashes:
+            metrics.inc("dedup_cache_hits")
+            continue
+        seen_hashes.add(url_hash)
+        metrics.inc("dedup_cache_misses")
+        results.append(event)
 
     # Log9: Per-source breakdown
     source_counts = {}
@@ -434,7 +409,9 @@ async def ingest_cycle(mongo_collection) -> dict:
     # ── Step 1: Fetch from all sources ─────────────────────────────────
     from ingestion.quota_manager import shared_budget
     with shared_budget(mongo_collection.database):
-        raw_events = await _fetch_all_sources()
+        failures = []
+        raw_events = await _fetch_all_sources(failures=failures)
+        stats["errors"] += len(failures)
     raw_events = [ev for ev in raw_events if _is_valid_raw_event(ev)]
     stats["fetched"] = len(raw_events)
     for ev in raw_events:
@@ -672,6 +649,16 @@ async def run_continuous(
             # Force cleanup after errors to prevent leak accumulation
             _memory_cleanup(force=True)
             stats = {"fetched": 0, "enriched": 0, "written": 0, "skipped": 0, "errors": 1}
+
+        try:
+            await asyncio.wait_for(collection.database.worker_status.update_one(
+                {"_id": collection.name},
+                {"$set": {"completed": datetime.now(timezone.utc), "interval": interval_seconds,
+                          **({"lastWrite": datetime.now(timezone.utc)} if stats.get("written") else {}),
+                          **{k: stats.get(k, 0) for k in ("fetched", "written", "errors")}}},
+                upsert=True), timeout=4)
+        except Exception:
+            logger.warning("Worker heartbeat unavailable")
 
         if run_once:
             duration_seconds = time.time() - start_time

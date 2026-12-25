@@ -42,6 +42,12 @@ services:
   worker:
     build: .
     container_name: geo-risk-worker
+    healthcheck:
+      test: ["CMD", "python", "-m", "scripts.check_worker"]
+      interval: 60s
+      timeout: 8s
+      retries: 3
+      start_period: 240s
     restart: unless-stopped
     env_file:
       - .env
