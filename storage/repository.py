@@ -156,32 +156,32 @@ async def get_events_near_route(
     seen_ids = set()
     raw_docs: list[dict[str, Any]] = []
 
-    for lat, lon in waypoints:
-        cursor = collection.find(
-            {
-                "location": {
-                    "$nearSphere": {
-                        "$geometry": {"type": "Point", "coordinates": [lon, lat]},
-                        "$maxDistance": radius_meters,
-                    }
-                },
+    import asyncio
+    semaphore = asyncio.Semaphore(3)
+
+    async def fetch_batch(batch):
+        async with semaphore:
+            query = {
+                "$or": [{"location": {"$geoWithin": {"$centerSphere": [
+                    [lon, lat], radius_meters / 6371000.0
+                ]}}} for lat, lon in batch],
                 "published_at": {"$gte": now - timedelta(hours=MAX_EVENT_AGE_HOURS), "$lte": now},
                 "source": {"$ne": "seed"},
                 "seeded": {"$ne": True},
+                "ml.classification_method": {"$ne": "seed"},
                 "ml.label": {"$nin": ["safe", "unknown", "unclassified"]},
                 "ml.label_confidence": {"$gte": min_label_confidence},
-                "schema_version": {"$gte": "2"},          # Log2+ schema only
-            },
-            limit=max(1, math.ceil(max_results * 2 / len(waypoints))),
-        )
-        async for doc in cursor:
-            keys = incident_keys(doc)
-            if seen_ids.isdisjoint(keys):
-                seen_ids.update(keys)
-                raw_docs.append(doc)
+                "schema_version": {"$gte": "2"},
+            }
+            async for doc in collection.find(query):
+                if doc["_id"] not in seen_ids:
+                    seen_ids.add(doc["_id"])
+                    raw_docs.append(doc)
 
-
-
+    await asyncio.gather(*(fetch_batch(waypoints[i:i+12]) for i in range(0,len(waypoints),12)))
+    seen_ids.clear()
+    raw_docs.sort(key=lambda doc: float((doc.get("ml") or {}).get("intensity_score") or 0)
+                  if isinstance((doc.get("ml") or {}).get("intensity_score"), (int,float)) else 0, reverse=True)
     logger.info("Geo query returned %d unique events.", len(raw_docs))
 
     # Deserialize + compute per-event distances
@@ -196,10 +196,16 @@ async def get_events_near_route(
             dist = _min_distance_to_route(ev_lat, ev_lon, dense)
             if dist > radius_km:
                 continue
+            keys = incident_keys(doc)
+            if not seen_ids.isdisjoint(keys):
+                continue
+            seen_ids.update(keys)
             events.append(ev)
             distances[ev.event_id] = round(dist, 3)
         except Exception as exc:
             logger.warning("Failed to deserialize event %s: %s", doc.get("_id"), exc)
 
-    events.sort(key=lambda e: distances[e.event_id])
+    events.sort(key=lambda e: (-e.ml.intensity_score, distances[e.event_id]))
+    if len(events)>max_results:
+        logger.warning("Incident results truncated from %d to %d",len(events),max_results)
     return events[:max_results], distances
