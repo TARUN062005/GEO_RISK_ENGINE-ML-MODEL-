@@ -168,7 +168,7 @@ async def get_events_near_route(
                 "published_at": {"$gte": now - timedelta(hours=MAX_EVENT_AGE_HOURS), "$lte": now},
                 "source": {"$ne": "seed"},
                 "seeded": {"$ne": True},
-                "ml.label": {"$nin": ["safe", "unknown"]},
+                "ml.label": {"$nin": ["safe", "unknown", "unclassified"]},
                 "ml.label_confidence": {"$gte": min_label_confidence},
                 "schema_version": {"$gte": "2"},          # Log2+ schema only
             },

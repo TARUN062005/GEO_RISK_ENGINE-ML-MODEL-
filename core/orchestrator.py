@@ -627,16 +627,8 @@ async def analyze_multi_mode_v5(
 
             # Log8: Zones as MODIFIERS, not absolute risk
             # Log10: Added source corroboration multiplier
-            if event_risk > 0 and zone_risk > 0:
-                final_risk = (event_risk * 0.70) + (zone_risk * 0.30)
-            elif event_risk > 0:
-                final_risk = event_risk
-            elif zone_risk > 0:
-                final_risk = zone_risk * 0.40
-            else:
-                final_risk = 0.0
-
-            final_risk = round(min(final_risk, 1.0), 4)
+            from config.policy import VERSION, index
+            final_risk = index(event_risk, zone_risk)
             safety_score = round(1.0 - final_risk, 4)
             risk_band = _risk_band(final_risk)
 
@@ -651,7 +643,7 @@ async def analyze_multi_mode_v5(
                 "status": risk_band if enriched_events else "INSUFFICIENT_DATA",
                 "degraded": not enriched_events or route_result.method == "estimated",
                 "geometry_method": route_result.method,
-                "model_version": "event-zone-v2",
+                "model_version": VERSION, "measure": "rule-based index",
                 "factors": risk_output.explanation,
                 "radius_km": radius_km,
                 "min_confidence": min_confidence,
@@ -849,16 +841,8 @@ async def analyze_single_mode_v5(
             event_risk = risk_output.final_risk_score
 
             # Combined risk (same formula as multi-mode v5)
-            if event_risk > 0 and zone_risk > 0:
-                final_risk = (event_risk * 0.70) + (zone_risk * 0.30)
-            elif event_risk > 0:
-                final_risk = event_risk
-            elif zone_risk > 0:
-                final_risk = zone_risk * 0.40
-            else:
-                final_risk = 0.0
-
-            final_risk = round(min(final_risk, 1.0), 4)
+            from config.policy import VERSION, index
+            final_risk = index(event_risk, zone_risk)
             safety_score = round(1.0 - final_risk, 4)
             risk_band = _risk_band(final_risk)
             timings["risk_aggregation_ms"] = round((_time.time() - agg_start) * 1000, 1)
@@ -870,7 +854,7 @@ async def analyze_single_mode_v5(
                 "status": risk_band if enriched_events else "INSUFFICIENT_DATA",
                 "degraded": not enriched_events or route_result.method == "estimated",
                 "geometry_method": route_result.method,
-                "model_version": "event-zone-v2",
+                "model_version": VERSION, "measure": "rule-based index",
                 "factors": risk_output.explanation,
                 "radius_km": radius_km,
                 "min_confidence": min_confidence,

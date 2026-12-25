@@ -249,4 +249,7 @@ async def fetch_rss_events(max_per_feed: int = 30) -> list[dict]:
         feed_stats["active"], feed_stats["success"],
         feed_stats["failed"], feed_stats["suppressed"],
     )
-    return all_events
+    from ingestion.result import Batch
+    if not feed_stats["success"]:
+        return Batch(status="failed" if feed_stats["failed"] else "rate_limited")
+    return Batch(all_events, "partial" if feed_stats["failed"] else "ok")

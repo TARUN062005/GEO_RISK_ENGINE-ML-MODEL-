@@ -237,7 +237,7 @@ async def safe_mongo_write(collection, doc: dict, max_retries: int = 3, base_del
 # Multi-Source Fetch — Log15: Quota-Aware
 # ---------------------------------------------------------------------------
 
-async def _fetch_all_sources(max_per_source: int = 50, failures=None) -> list[dict]:
+async def _fetch_all_sources(max_per_source: int = 50, failures=None, outcomes=None) -> list[dict]:
     """
     Fetch events from all configured sources in parallel.
 
@@ -258,8 +258,16 @@ async def _fetch_all_sources(max_per_source: int = 50, failures=None) -> list[di
 
     async def bounded(name, request):
         try:
-            return await asyncio.wait_for(request, timeout=35)
+            batch = await asyncio.wait_for(request, timeout=35)
+            status = getattr(batch, "status", "ok")
+            if outcomes is not None:
+                outcomes[name] = status
+            if failures is not None and status in {"failed", "partial"}:
+                failures.append(name)
+            return batch
         except Exception as exc:
+            if outcomes is not None:
+                outcomes[name] = "failed"
             if failures is not None:
                 failures.append(name)
             logger.warning("[%s] unavailable (%s)", name, type(exc).__name__)
@@ -268,7 +276,8 @@ async def _fetch_all_sources(max_per_source: int = 50, failures=None) -> list[di
     async def rss():
         if not qm.can_fetch("rss"):
             qm.log_skip("rss")
-            return []
+            from ingestion.result import Batch
+            return Batch(status="rate_limited")
         qm.record_request("rss")
         return await fetch_rss_events(max_per_feed=max(1, max_per_source // 5))
 
@@ -410,7 +419,8 @@ async def ingest_cycle(mongo_collection) -> dict:
     from ingestion.quota_manager import shared_budget
     with shared_budget(mongo_collection.database):
         failures = []
-        raw_events = await _fetch_all_sources(failures=failures)
+        stats["sources"] = {}
+        raw_events = await _fetch_all_sources(failures=failures, outcomes=stats["sources"])
         stats["errors"] += len(failures)
     raw_events = [ev for ev in raw_events if _is_valid_raw_event(ev)]
     stats["fetched"] = len(raw_events)
@@ -654,6 +664,9 @@ async def run_continuous(
             await asyncio.wait_for(collection.database.worker_status.update_one(
                 {"_id": collection.name},
                 {"$set": {"completed": datetime.now(timezone.utc), "interval": interval_seconds,
+                          "sources": stats.get("sources", {}),
+                          **{"lastSuccess."+name: datetime.now(timezone.utc)
+                             for name, state in stats.get("sources", {}).items() if state=="ok"},
                           **({"lastWrite": datetime.now(timezone.utc)} if stats.get("written") else {}),
                           **{k: stats.get(k, 0) for k in ("fetched", "written", "errors")}}},
                 upsert=True), timeout=4)
