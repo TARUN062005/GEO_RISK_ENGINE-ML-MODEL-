@@ -68,7 +68,8 @@ def run(queue, codes):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--queue", default="audit", choices=("audit", "train", "topup", "dev", "calibration", "test"))
+    parser.add_argument("--queue", default="audit", choices=("audit", "train", "topup", "dev", "calibration", "test",
+                                  "rare", "marine", "security", "targeted"))
     parser.add_argument("codes", nargs="?", default="")
     args = parser.parse_args()
     run(args.queue, args.codes)
