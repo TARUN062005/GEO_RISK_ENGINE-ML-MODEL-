@@ -112,3 +112,86 @@ async def test_ranked_cursor_stops_after_overflow_and_ties():
     events, _, truncated = await get_events_near_route([(10, 40)], db, max_results=2, mode="road")
     assert [e.event_id for e in events] == ["a", "b"]
     assert db.read == 6 and db.closed and truncated
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("code,partial,retry", [(292, False, True), (72, False, True),
+                                                 (50, False, False), (292, True, False)])
+async def test_sort_retry(code, partial, retry):
+    from pymongo.errors import OperationFailure
+
+    class Cursor:
+        closed = False
+        ranked = False
+
+        def batch_size(self, n):
+            self.size = n
+
+        def max_time_ms(self, ms):
+            self.timeout = ms
+
+        def sort(self, key, direction):
+            self.ranked = True
+
+        def allow_disk_use(self, enabled):
+            assert enabled
+
+        async def __aiter__(self):
+            if self.ranked and not partial:
+                raise OperationFailure("allowDiskUse", code)
+            async for doc in Dense([(1, "conflict", .1), (2, "conflict", .9)]).find({}):
+                yield doc
+                if self.ranked:
+                    raise OperationFailure("partial", code)
+
+        async def close(self):
+            self.closed = True
+
+    class Collection:
+        cursors = []
+
+        def find(self, query):
+            self.cursors.append(Cursor())
+            return self.cursors[-1]
+
+    db = Collection()
+    call = get_events_near_route([(10, 40)], db, max_results=1, max_time_ms=750)
+    if retry:
+        events, _, truncated = await call
+        assert truncated and events[0].event_id == "2"
+    else:
+        with pytest.raises(OperationFailure):
+            await call
+    assert len(db.cursors) == 1 + retry
+    assert all(c.closed and c.timeout == 750 and c.size == 2 for c in db.cursors)
+
+
+@pytest.mark.asyncio
+async def test_v5_contract():
+    from app.routes.analyze import ModeResult, SingleModeV5Response, MultiModeV5Response
+    from pydantic import ValidationError
+    assert ModeResult.model_json_schema()["properties"]["truncated"]["type"] == "boolean"
+    with pytest.raises(ValidationError):
+        ModeResult(status="LOW", truncated="false")
+
+    class Failure:
+        def find(self, query):
+            raise RuntimeError("unavailable")
+
+    for db in (Dense([(1, "conflict", .8)]), Failure()):
+        result = await analyze_single_mode_v5("One", "Two", "road", db, geometry=[(40, 10), (40.01, 10)])
+        for schema in (SingleModeV5Response, MultiModeV5Response):
+            mode = schema.model_validate(result).modes["road"]
+            assert mode.truncated is False
+            if isinstance(db, Failure):
+                assert mode.status == "ERROR" and mode.degraded and mode.risk_score is None
+
+
+def test_smoke_environment():
+    from scripts.smoke_queries import target
+    env = dict(APP_ENV="test", MONGO_URI="mongodb://127.0.0.1:27017",
+               MONGO_DB="smoke_geo", MONGO_COLLECTION="smoke_events")
+    assert target(env)[1:] == ("smoke_geo", "smoke_events")
+    for key in env:
+        with pytest.raises(ValueError):
+            target({**env, key: "production"})

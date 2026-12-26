@@ -22,6 +22,7 @@ from __future__ import annotations
 import logging
 import math
 from bisect import insort
+from pymongo.errors import OperationFailure
 from ml.classifier import affected_modes
 
 from storage.schema import EnrichedEvent, from_mongo_doc
@@ -128,6 +129,7 @@ async def get_events_near_route(
     max_results: int = 200,
     min_label_confidence: float = 0.50,  # Log3: confidence threshold
     mode: str | None = None,
+    max_time_ms: int | None = 5000,
 ) -> tuple[list[EnrichedEvent], dict[str, float], bool]:
     """
     Query MongoDB for all enriched events within `radius_km` of any
@@ -142,6 +144,13 @@ async def get_events_near_route(
 
         mode:                Optional transport filter applied before ranking.
 
+        max_time_ms: Positive MongoDB server budget per query attempt (default
+            5000 ms, None uses the driver default). Not a route-wide deadline.
+
+    Retry a rejected disk-sort option or sort memory failure once without
+    sorting, only before the first document. Stream the entire retry through
+    the same bounded selection. Propagate timeouts and partial cursor errors.
+
     Returns:
         Tuple of:
           - list[EnrichedEvent]: deduplicated events near route
@@ -150,6 +159,8 @@ async def get_events_near_route(
     """
     from datetime import datetime, timezone, timedelta
     from config.settings import MAX_EVENT_AGE_HOURS
+    if max_time_ms is not None and (type(max_time_ms) is not int or max_time_ms <= 0):
+        raise ValueError("max_time_ms must be a positive integer or None")
     now = datetime.now(timezone.utc)
     length = sum(_haversine_km(*a, *b) for a, b in zip(route, route[1:]))
     spacing = max(length / 100, min(radius_km, WAYPOINT_SPACING_KM))
@@ -228,26 +239,37 @@ async def get_events_near_route(
                 "ml.label_confidence": {"$gte": min_label_confidence},
                 "schema_version": {"$gte": "2"},
             }
-            cursor = collection.find(query)
-            # Motor supports a ranked stream. Plain async iterators still work
-            # without assuming order. Never cut off ties before comparing distance.
-            ordered = hasattr(cursor, "sort")
-            if ordered:
-                cursor.sort("ml.intensity_score", -1).batch_size(min(64, max_results + 1))
-                cursor.allow_disk_use(True)
-            try:
-                async for doc in cursor:
-                    if ordered and truncated and len(ranks) == max_results:
-                        score = (doc.get("ml") or {}).get("intensity_score")
-                        if not ranks or (isinstance(score, (int, float)) and score < -ranks[-1][0]):
-                            break
-                    try:
-                        consider(doc)
-                    except (ValueError, KeyError, TypeError, AttributeError, IndexError) as exc:
-                        logger.warning("Invalid event %s: %s", doc.get("_id"), exc)
-            finally:
-                if ordered:
-                    await cursor.close()
+            for ranked in (True, False):
+                cursor = collection.find(query)
+                ordered = ranked and hasattr(cursor, "sort")
+                started = False
+                try:
+                    if hasattr(cursor, "batch_size"):
+                        cursor.batch_size(min(64, max_results + 1))
+                    if max_time_ms is not None and hasattr(cursor, "max_time_ms"):
+                        cursor.max_time_ms(max_time_ms)
+                    if ordered:
+                        cursor.sort("ml.intensity_score", -1)
+                        cursor.allow_disk_use(True)
+                    async for doc in cursor:
+                        started = True
+                        if ordered and truncated and len(ranks) == max_results:
+                            score = (doc.get("ml") or {}).get("intensity_score")
+                            if not ranks or (isinstance(score, (int, float)) and score < -ranks[-1][0]):
+                                break
+                        try:
+                            consider(doc)
+                        except (ValueError, KeyError, TypeError, AttributeError, IndexError) as exc:
+                            logger.warning("Invalid event %s: %s", doc.get("_id"), exc)
+                    return
+                except OperationFailure as exc:
+                    unsupported = exc.code in {2, 9, 72, 303, 40415} and "allowdiskuse" in str(exc).lower()
+                    if not ordered or started or not (unsupported or exc.code in {16819, 292}):
+                        raise
+                    logger.warning("Mongo sort rejected (%s), retrying unsorted", exc.code)
+                finally:
+                    if hasattr(cursor, "close"):
+                        await cursor.close()
 
     await asyncio.gather(*(fetch_batch(waypoints[i:i+12]) for i in range(0, len(waypoints), 12)))
     events = [selected[rank][0] for rank in ranks]

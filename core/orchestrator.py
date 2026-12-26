@@ -582,6 +582,8 @@ async def analyze_multi_mode_v5(
         if route_result is None:
             mode_results[mode] = {
                 "status": "UNKNOWN",
+                "truncated": False,
+                "degraded": True,
                 "alerts": 0,
                 "risk_score": None,
                 "safety_score": None,
@@ -658,6 +660,8 @@ async def analyze_multi_mode_v5(
             logger.exception("[%s] analysis failed: %s", mode, exc)
             mode_results[mode] = {
                 "status": "ERROR",
+                "truncated": False,
+                "degraded": True,
                 "alerts": 0,
                 "risk_score": None,
                 "message": "Analysis unavailable",
@@ -785,6 +789,8 @@ async def analyze_single_mode_v5(
     if route_result is None:
         mode_result = {
             "status": "UNKNOWN",
+            "truncated": False,
+            "degraded": True,
             "alerts": 0,
             "risk_score": None,
             "safety_score": None,
@@ -862,6 +868,8 @@ async def analyze_single_mode_v5(
             logger.exception("[%s] analysis failed: %s", mode, exc)
             mode_result = {
                 "status": "ERROR",
+                "truncated": False,
+                "degraded": True,
                 "alerts": 0,
                 "risk_score": None,
                 "message": "Analysis unavailable",
