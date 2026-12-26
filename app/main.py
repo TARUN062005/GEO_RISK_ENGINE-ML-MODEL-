@@ -283,6 +283,9 @@ async def worker_status():
         return {"status": "unknown"}
     age = (datetime.now(timezone.utc) - row["completed"]).total_seconds()
     status = "stale" if age > 2 * row["interval"] + 60 else "errors" if row["errors"] else "recent"
+    row["staleSources"] = [key for key, state in row.get("sources", {}).items()
+        if state != "disabled" and (not row.get("lastSuccess", {}).get(key) or
+        (datetime.now(timezone.utc) - row["lastSuccess"][key]).total_seconds() > max(3600, 2*row["interval"]))]
     return {"status": status, **row}
 
 

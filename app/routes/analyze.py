@@ -14,7 +14,7 @@ NO ML logic. NO model imports. Read-only API (Log2 principle preserved).
 from __future__ import annotations
 
 from fastapi import Request, APIRouter, HTTPException, Depends
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 router = APIRouter()
 
@@ -126,6 +126,7 @@ class ModeResult(BaseModel):
     """Risk result for a single transport mode (Log5)."""
     model_config = {"extra": "allow"}
     status: str
+    truncated: StrictBool = Field(description="Eligible incidents omitted by the result limit. False on unavailable modes.")
     alerts: int = 0
     risk_score: float | None = None
     safety_score: float | None = None
@@ -174,7 +175,11 @@ async def analyze_multi_mode_v5_endpoint(
         raise HTTPException(status_code=500, detail="Pipeline error")
 
 
-@router.post("/analyze/v5/single")
+class SingleModeV5Response(MultiModeV5Response):
+    timings: dict[str, float]
+
+
+@router.post("/analyze/v5/single", response_model=SingleModeV5Response)
 async def analyze_single_mode_v5_endpoint(
     body: AnalyzeRequest,
     collection=Depends(get_mongo_collection),

@@ -250,11 +250,8 @@ def _heuristic_classify(text: str) -> ClassificationResult:
     best_label = max(scores, key=scores.__getitem__)
     best_score = scores[best_label]
 
-    # Default to "safe" if no signal found
     if best_score == 0.0:
-        best_label = "safe"
-        best_score = 0.5
-        scores["safe"] = 0.5
+        best_label = "unclassified"
 
     return ClassificationResult(
         label=best_label,

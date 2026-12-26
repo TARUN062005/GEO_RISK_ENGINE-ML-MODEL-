@@ -61,3 +61,13 @@ Legacy routes are available under `/api/legacy/*`.
 - Analysis calls are timeout-protected by `API_TIMEOUT_SECONDS`.
 - Internal exceptions return safe error messages without stack traces.
 - Every response includes `x-request-id`.
+
+## RouteGuardian integration contract
+
+POST /api/legacy/analyze/v5/single accepts origin, destination and one mode (road, sea or air).
+Optional geometry contains 2 through 5000 pairs in GeoJSON longitude, latitude order.
+Read modes[mode].geometry_method before attributing evidence to the supplied path.
+The rule index risk_score and safety_score use 0 to 1, or null for INSUFFICIENT_DATA.
+RouteGuardian converts those values to 0 to 100 once. The multi-mode endpoint
+/api/legacy/analyze/v5 evaluates candidates separately. Do not substitute /api/v1/analyze
+without testing geometry and response parity.

@@ -29,7 +29,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Python dependencies
-COPY requirements.txt .
+COPY requirements.txt constraints.txt .
 RUN python -m pip install --upgrade pip \
     && pip install --no-cache-dir --prefix=/install -r requirements.txt
 

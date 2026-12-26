@@ -6,7 +6,7 @@ from core.risk.model import compute, _LABEL_MULTIPLIERS
 
 
 @pytest.mark.parametrize("text,label", [
-    *((word, "safe") for word in ("warm", "warning", "warehouse", "Portugal", "portfolio")),
+    *((word, "unclassified") for word in ("warm", "warning", "warehouse", "Portugal", "portfolio")),
     ("war", "conflict"), ("ports", "shipping"), ("airport closed, flights cancelled", "airspace"),
     ("casualties", "conflict"), ("sanctioned", "sanctions"), ("pirates", "piracy"),
     ("terrorists", "terrorism"), ("protesters", "protest"),
