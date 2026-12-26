@@ -1,0 +1,670 @@
+{
+  "maritime_reports": 122,
+  "maritime_sha": "d8011a5bd9d56984ed0f3f71d11d27935cb3dff344449ee88ab5ee1a4f7382bd",
+  "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+  "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+  "verifier": "cross-encoder/nli-MiniLM2-L6-H768",
+  "verifier_revision": "b95119ce93d3e065de6214e38cd4a97b0f2f2c6d",
+  "target": "machine suggestions only",
+  "training": 18880,
+  "test": 2674,
+  "inputs": {
+    "global.jsonl": "2c14886980a153a981a34bfcf9106bf7a52ebd38b4e7409c1f6ee6828852e671",
+    "new20260514150000.jsonl": "ed80fa429e843411e5b7e9faf3a762aef2ee23c4b802ea7ff523c8b645622153",
+    "new20260819140000.jsonl": "9d921b82540d63ce5733938c7891c14bf40ccc30f03760f0e886cf4a137cc7d6",
+    "new20261021100000.jsonl": "04583c06df4a6ad27edd0c152c34b31e01df00ce26b1fd4aa9efc0e2d2b7d942",
+    "new20261226000000.jsonl": "8241f97d91d5c2960cc351085e6dc4b07aeec41fcaf20a28a4e680bf1cd5f3a4",
+    "extra20260404120000.jsonl": "c66f00f080d1871602d387092b14eec2e2f18a9f6aa0ba72819dad434b1f309e",
+    "extra20260217150000.jsonl": "fcd0ba182727a156eea687906d935565fd10b4180796b41a07451b25b4f63f04",
+    "extra20261111140000.jsonl": "46d4c94504ea3cc07b9df4f8696f8cc3941da7ef31ea0143ad490e7c70a68c64",
+    "blind-july.jsonl": "2ed751accf580ed2f57b4c459a5ae02e6ca3524beb7f7be775ca56a7b7f2dd55"
+  },
+  "original": {
+    "airspace": 91,
+    "disaster": 1219,
+    "conflict": 1245,
+    "terrorism": 605,
+    "military": 645,
+    "diplomacy": 1563,
+    "shipping": 211,
+    "protest": 1056,
+    "sanctions": 268,
+    "cyber": 369,
+    "safe": 146,
+    "piracy": 62
+  },
+  "expanded": {
+    "airspace": 150,
+    "disaster": 3212,
+    "conflict": 3238,
+    "terrorism": 1400,
+    "military": 1719,
+    "diplomacy": 3996,
+    "shipping": 623,
+    "protest": 2584,
+    "sanctions": 676,
+    "cyber": 784,
+    "safe": 358,
+    "piracy": 140
+  },
+  "semantic": {
+    "conflict": 4612,
+    "disaster": 3208,
+    "terrorism": 1082,
+    "military": 1091,
+    "diplomacy": 4346,
+    "airspace": 115,
+    "shipping": 576,
+    "protest": 2261,
+    "sanctions": 492,
+    "cyber": 687,
+    "safe": 358,
+    "piracy": 52
+  },
+  "test_counts": {
+    "diplomacy": 525,
+    "protest": 349,
+    "military": 252,
+    "disaster": 579,
+    "safe": 42,
+    "sanctions": 157,
+    "terrorism": 146,
+    "conflict": 416,
+    "shipping": 97,
+    "airspace": 14,
+    "piracy": 13,
+    "cyber": 84
+  },
+  "confirmed": {
+    "airspace": 92
+  },
+  "changed": 2659,
+  "results": {
+    "unchanged": {
+      "macro_f1": 0.38478676498253445,
+      "brier": 0.7527188462743929,
+      "baseline_brier": 0.8591568091402518,
+      "calibration": [
+        {
+          "bin": 1,
+          "count": 31,
+          "confidence": 0.19136068785988894,
+          "accuracy": 0.06451612903225806
+        },
+        {
+          "bin": 2,
+          "count": 466,
+          "confidence": 0.25993346193558564,
+          "accuracy": 0.2296137339055794
+        },
+        {
+          "bin": 3,
+          "count": 695,
+          "confidence": 0.34917794640161115,
+          "accuracy": 0.2805755395683453
+        },
+        {
+          "bin": 4,
+          "count": 484,
+          "confidence": 0.4475332672403639,
+          "accuracy": 0.38016528925619836
+        },
+        {
+          "bin": 5,
+          "count": 350,
+          "confidence": 0.5466190374145926,
+          "accuracy": 0.4257142857142857
+        },
+        {
+          "bin": 6,
+          "count": 214,
+          "confidence": 0.650764754310753,
+          "accuracy": 0.5280373831775701
+        },
+        {
+          "bin": 7,
+          "count": 165,
+          "confidence": 0.7446208502263044,
+          "accuracy": 0.5818181818181818
+        },
+        {
+          "bin": 8,
+          "count": 136,
+          "confidence": 0.8482865693427106,
+          "accuracy": 0.6764705882352942
+        },
+        {
+          "bin": 9,
+          "count": 133,
+          "confidence": 0.9508176642324565,
+          "accuracy": 0.8646616541353384
+        }
+      ],
+      "classes": {
+        "airspace": {
+          "precision": 0.37037037037037035,
+          "recall": 0.7142857142857143,
+          "f1-score": 0.4878048780487805,
+          "support": 14.0,
+          "pr_auc": 0.6815287178736008
+        },
+        "conflict": {
+          "precision": 0.3493150684931507,
+          "recall": 0.24519230769230768,
+          "f1-score": 0.288135593220339,
+          "support": 416.0,
+          "pr_auc": 0.3207870545893915
+        },
+        "cyber": {
+          "precision": 0.2542372881355932,
+          "recall": 0.5357142857142857,
+          "f1-score": 0.3448275862068966,
+          "support": 84.0,
+          "pr_auc": 0.37186710779707355
+        },
+        "diplomacy": {
+          "precision": 0.5322033898305085,
+          "recall": 0.29904761904761906,
+          "f1-score": 0.3829268292682927,
+          "support": 525.0,
+          "pr_auc": 0.45396115144544963
+        },
+        "disaster": {
+          "precision": 0.646551724137931,
+          "recall": 0.5181347150259067,
+          "f1-score": 0.5752636625119847,
+          "support": 579.0,
+          "pr_auc": 0.6609799060201068
+        },
+        "military": {
+          "precision": 0.3017543859649123,
+          "recall": 0.3412698412698413,
+          "f1-score": 0.3202979515828678,
+          "support": 252.0,
+          "pr_auc": 0.2865689936771152
+        },
+        "piracy": {
+          "precision": 0.07368421052631578,
+          "recall": 0.5384615384615384,
+          "f1-score": 0.12962962962962962,
+          "support": 13.0,
+          "pr_auc": 0.3508739557454849
+        },
+        "protest": {
+          "precision": 0.32950191570881227,
+          "recall": 0.24641833810888253,
+          "f1-score": 0.2819672131147541,
+          "support": 349.0,
+          "pr_auc": 0.31358805888197117
+        },
+        "safe": {
+          "precision": 0.42857142857142855,
+          "recall": 0.8571428571428571,
+          "f1-score": 0.5714285714285714,
+          "support": 42.0,
+          "pr_auc": 0.7727123204168248
+        },
+        "sanctions": {
+          "precision": 0.3166144200626959,
+          "recall": 0.643312101910828,
+          "f1-score": 0.42436974789915966,
+          "support": 157.0,
+          "pr_auc": 0.47015947128251
+        },
+        "shipping": {
+          "precision": 0.36486486486486486,
+          "recall": 0.5567010309278351,
+          "f1-score": 0.44081632653061226,
+          "support": 97.0,
+          "pr_auc": 0.49418253220402314
+        },
+        "terrorism": {
+          "precision": 0.3039647577092511,
+          "recall": 0.4726027397260274,
+          "f1-score": 0.3699731903485255,
+          "support": 146.0,
+          "pr_auc": 0.37440618103023515
+        }
+      },
+      "passed": false
+    },
+    "semantic": {
+      "macro_f1": 0.41063940677393956,
+      "brier": 0.7550309727533285,
+      "baseline_brier": 0.8692003681950816,
+      "calibration": [
+        {
+          "bin": 1,
+          "count": 9,
+          "confidence": 0.18592315137865503,
+          "accuracy": 0.1111111111111111
+        },
+        {
+          "bin": 2,
+          "count": 298,
+          "confidence": 0.26237140985013124,
+          "accuracy": 0.25838926174496646
+        },
+        {
+          "bin": 3,
+          "count": 597,
+          "confidence": 0.3485920897213133,
+          "accuracy": 0.18257956448911222
+        },
+        {
+          "bin": 4,
+          "count": 485,
+          "confidence": 0.44564766336775813,
+          "accuracy": 0.32783505154639175
+        },
+        {
+          "bin": 5,
+          "count": 377,
+          "confidence": 0.5467678216725677,
+          "accuracy": 0.363395225464191
+        },
+        {
+          "bin": 6,
+          "count": 264,
+          "confidence": 0.6477466586353592,
+          "accuracy": 0.4583333333333333
+        },
+        {
+          "bin": 7,
+          "count": 214,
+          "confidence": 0.748719264112639,
+          "accuracy": 0.5794392523364486
+        },
+        {
+          "bin": 8,
+          "count": 183,
+          "confidence": 0.8506705284454132,
+          "accuracy": 0.6174863387978142
+        },
+        {
+          "bin": 9,
+          "count": 247,
+          "confidence": 0.9516396061332479,
+          "accuracy": 0.8461538461538461
+        }
+      ],
+      "classes": {
+        "airspace": {
+          "precision": 0.391304347826087,
+          "recall": 0.6428571428571429,
+          "f1-score": 0.4864864864864865,
+          "support": 14.0,
+          "pr_auc": 0.6177057890230843
+        },
+        "conflict": {
+          "precision": 0.2967032967032967,
+          "recall": 0.25961538461538464,
+          "f1-score": 0.27692307692307694,
+          "support": 416.0,
+          "pr_auc": 0.29042221016566094
+        },
+        "cyber": {
+          "precision": 0.27439024390243905,
+          "recall": 0.5357142857142857,
+          "f1-score": 0.3629032258064516,
+          "support": 84.0,
+          "pr_auc": 0.3629886889574265
+        },
+        "diplomacy": {
+          "precision": 0.47956403269754766,
+          "recall": 0.3352380952380952,
+          "f1-score": 0.39461883408071746,
+          "support": 525.0,
+          "pr_auc": 0.452250171079779
+        },
+        "disaster": {
+          "precision": 0.6295546558704453,
+          "recall": 0.5371329879101899,
+          "f1-score": 0.5796831314072693,
+          "support": 579.0,
+          "pr_auc": 0.6632110427527127
+        },
+        "military": {
+          "precision": 0.27715355805243447,
+          "recall": 0.29365079365079366,
+          "f1-score": 0.28516377649325625,
+          "support": 252.0,
+          "pr_auc": 0.2815236543832856
+        },
+        "piracy": {
+          "precision": 0.42857142857142855,
+          "recall": 0.6923076923076923,
+          "f1-score": 0.5294117647058824,
+          "support": 13.0,
+          "pr_auc": 0.6008038200676683
+        },
+        "protest": {
+          "precision": 0.3205574912891986,
+          "recall": 0.2636103151862464,
+          "f1-score": 0.2893081761006289,
+          "support": 349.0,
+          "pr_auc": 0.31295624203697303
+        },
+        "safe": {
+          "precision": 0.41304347826086957,
+          "recall": 0.9047619047619048,
+          "f1-score": 0.5671641791044776,
+          "support": 42.0,
+          "pr_auc": 0.7502278738394452
+        },
+        "sanctions": {
+          "precision": 0.3076923076923077,
+          "recall": 0.4585987261146497,
+          "f1-score": 0.36828644501278773,
+          "support": 157.0,
+          "pr_auc": 0.4421602816588684
+        },
+        "shipping": {
+          "precision": 0.37593984962406013,
+          "recall": 0.5154639175257731,
+          "f1-score": 0.43478260869565216,
+          "support": 97.0,
+          "pr_auc": 0.5019084492580237
+        },
+        "terrorism": {
+          "precision": 0.2894736842105263,
+          "recall": 0.4520547945205479,
+          "f1-score": 0.35294117647058826,
+          "support": 146.0,
+          "pr_auc": 0.3968012299322358
+        }
+      },
+      "passed": false
+    },
+    "maritime": {
+      "macro_f1": 0.40221727037009636,
+      "brier": 0.755913027889333,
+      "baseline_brier": 0.8689961986439059,
+      "calibration": [
+        {
+          "bin": 1,
+          "count": 8,
+          "confidence": 0.18950950135539377,
+          "accuracy": 0.0
+        },
+        {
+          "bin": 2,
+          "count": 300,
+          "confidence": 0.2628465716260981,
+          "accuracy": 0.24666666666666667
+        },
+        {
+          "bin": 3,
+          "count": 590,
+          "confidence": 0.34836364063887587,
+          "accuracy": 0.2016949152542373
+        },
+        {
+          "bin": 4,
+          "count": 493,
+          "confidence": 0.44668232664517804,
+          "accuracy": 0.3103448275862069
+        },
+        {
+          "bin": 5,
+          "count": 374,
+          "confidence": 0.5476319219231569,
+          "accuracy": 0.3609625668449198
+        },
+        {
+          "bin": 6,
+          "count": 259,
+          "confidence": 0.6484317989402386,
+          "accuracy": 0.44787644787644787
+        },
+        {
+          "bin": 7,
+          "count": 215,
+          "confidence": 0.7474878094247805,
+          "accuracy": 0.6046511627906976
+        },
+        {
+          "bin": 8,
+          "count": 182,
+          "confidence": 0.8499802443406728,
+          "accuracy": 0.5934065934065934
+        },
+        {
+          "bin": 9,
+          "count": 253,
+          "confidence": 0.9517626314638172,
+          "accuracy": 0.8458498023715415
+        }
+      ],
+      "classes": {
+        "airspace": {
+          "precision": 0.391304347826087,
+          "recall": 0.6428571428571429,
+          "f1-score": 0.4864864864864865,
+          "support": 14.0,
+          "pr_auc": 0.6236682070887113
+        },
+        "conflict": {
+          "precision": 0.29362880886426596,
+          "recall": 0.2548076923076923,
+          "f1-score": 0.2728442728442728,
+          "support": 416.0,
+          "pr_auc": 0.29214175087449706
+        },
+        "cyber": {
+          "precision": 0.2777777777777778,
+          "recall": 0.5357142857142857,
+          "f1-score": 0.36585365853658536,
+          "support": 84.0,
+          "pr_auc": 0.3584669700487976
+        },
+        "diplomacy": {
+          "precision": 0.4820936639118457,
+          "recall": 0.3333333333333333,
+          "f1-score": 0.39414414414414417,
+          "support": 525.0,
+          "pr_auc": 0.4518413475698307
+        },
+        "disaster": {
+          "precision": 0.6305220883534136,
+          "recall": 0.542314335060449,
+          "f1-score": 0.5831012070566388,
+          "support": 579.0,
+          "pr_auc": 0.6625295849267083
+        },
+        "military": {
+          "precision": 0.2808988764044944,
+          "recall": 0.2976190476190476,
+          "f1-score": 0.28901734104046245,
+          "support": 252.0,
+          "pr_auc": 0.2847712366224936
+        },
+        "piracy": {
+          "precision": 0.4,
+          "recall": 0.46153846153846156,
+          "f1-score": 0.42857142857142855,
+          "support": 13.0,
+          "pr_auc": 0.539546631879939
+        },
+        "protest": {
+          "precision": 0.32167832167832167,
+          "recall": 0.2636103151862464,
+          "f1-score": 0.28976377952755905,
+          "support": 349.0,
+          "pr_auc": 0.31251164160599926
+        },
+        "safe": {
+          "precision": 0.41304347826086957,
+          "recall": 0.9047619047619048,
+          "f1-score": 0.5671641791044776,
+          "support": 42.0,
+          "pr_auc": 0.7578412190234913
+        },
+        "sanctions": {
+          "precision": 0.3025210084033613,
+          "recall": 0.4585987261146497,
+          "f1-score": 0.36455696202531646,
+          "support": 157.0,
+          "pr_auc": 0.4403012164992894
+        },
+        "shipping": {
+          "precision": 0.3722627737226277,
+          "recall": 0.5257731958762887,
+          "f1-score": 0.4358974358974359,
+          "support": 97.0,
+          "pr_auc": 0.49678065295243495
+        },
+        "terrorism": {
+          "precision": 0.28448275862068967,
+          "recall": 0.4520547945205479,
+          "f1-score": 0.3492063492063492,
+          "support": 146.0,
+          "pr_auc": 0.39867263240729234
+        }
+      },
+      "passed": false
+    },
+    "tfidf": {
+      "macro_f1": 0.5427258117201351,
+      "brier": 0.6575675137736647,
+      "baseline_brier": 0.8591568091402518,
+      "calibration": [
+        {
+          "bin": 1,
+          "count": 9,
+          "confidence": 0.19015009762473406,
+          "accuracy": 0.5555555555555556
+        },
+        {
+          "bin": 2,
+          "count": 504,
+          "confidence": 0.2619586323358542,
+          "accuracy": 0.2718253968253968
+        },
+        {
+          "bin": 3,
+          "count": 763,
+          "confidence": 0.34886495091692415,
+          "accuracy": 0.3420707732634338
+        },
+        {
+          "bin": 4,
+          "count": 527,
+          "confidence": 0.4450667006778949,
+          "accuracy": 0.49335863377609107
+        },
+        {
+          "bin": 5,
+          "count": 449,
+          "confidence": 0.5457369723505376,
+          "accuracy": 0.6748329621380846
+        },
+        {
+          "bin": 6,
+          "count": 282,
+          "confidence": 0.6435920723073171,
+          "accuracy": 0.8226950354609929
+        },
+        {
+          "bin": 7,
+          "count": 122,
+          "confidence": 0.739856830485622,
+          "accuracy": 0.8852459016393442
+        },
+        {
+          "bin": 8,
+          "count": 18,
+          "confidence": 0.8293245882031297,
+          "accuracy": 1.0
+        }
+      ],
+      "classes": {
+        "airspace": {
+          "precision": 0.6,
+          "recall": 0.6428571428571429,
+          "f1-score": 0.6206896551724138,
+          "support": 14.0,
+          "pr_auc": 0.6300420313813171
+        },
+        "conflict": {
+          "precision": 0.4709976798143852,
+          "recall": 0.4879807692307692,
+          "f1-score": 0.4793388429752066,
+          "support": 416.0,
+          "pr_auc": 0.4407857090279833
+        },
+        "cyber": {
+          "precision": 0.5818181818181818,
+          "recall": 0.38095238095238093,
+          "f1-score": 0.460431654676259,
+          "support": 84.0,
+          "pr_auc": 0.4059069135151801
+        },
+        "diplomacy": {
+          "precision": 0.38985005767012687,
+          "recall": 0.6438095238095238,
+          "f1-score": 0.48563218390804597,
+          "support": 525.0,
+          "pr_auc": 0.488435509190157
+        },
+        "disaster": {
+          "precision": 0.6210526315789474,
+          "recall": 0.6113989637305699,
+          "f1-score": 0.6161879895561357,
+          "support": 579.0,
+          "pr_auc": 0.6950596672076792
+        },
+        "military": {
+          "precision": 0.3974358974358974,
+          "recall": 0.24603174603174602,
+          "f1-score": 0.30392156862745096,
+          "support": 252.0,
+          "pr_auc": 0.28077674956354315
+        },
+        "piracy": {
+          "precision": 0.8,
+          "recall": 0.6153846153846154,
+          "f1-score": 0.6956521739130435,
+          "support": 13.0,
+          "pr_auc": 0.5802580164591594
+        },
+        "protest": {
+          "precision": 0.4611872146118721,
+          "recall": 0.28939828080229224,
+          "f1-score": 0.35563380281690143,
+          "support": 349.0,
+          "pr_auc": 0.41278226998712164
+        },
+        "safe": {
+          "precision": 0.9090909090909091,
+          "recall": 0.9523809523809523,
+          "f1-score": 0.9302325581395349,
+          "support": 42.0,
+          "pr_auc": 0.9823449419087653
+        },
+        "sanctions": {
+          "precision": 0.3626373626373626,
+          "recall": 0.21019108280254778,
+          "f1-score": 0.2661290322580645,
+          "support": 157.0,
+          "pr_auc": 0.34878181258422336
+        },
+        "shipping": {
+          "precision": 0.8165137614678899,
+          "recall": 0.9175257731958762,
+          "f1-score": 0.8640776699029126,
+          "support": 97.0,
+          "pr_auc": 0.9271762610690779
+        },
+        "terrorism": {
+          "precision": 0.514018691588785,
+          "recall": 0.3767123287671233,
+          "f1-score": 0.43478260869565216,
+          "support": 146.0,
+          "pr_auc": 0.37761172034295004
+        }
+      },
+      "passed": false
+    }
+  }
+}

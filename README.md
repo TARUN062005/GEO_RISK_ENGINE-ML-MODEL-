@@ -31,7 +31,20 @@ FastAPI → corridor matching → event and zone scoring → RouteGuardian / Rou
 
 A missing or incompatible artifact triggers a logged fallback. Failed inference returns an unclassified event. No reports can also mean stale or missing coverage. Inspect evidence and worker freshness before interpreting a score.
 
-## Model evaluation
+## Transformer evaluation
+
+The [offline comparison](docs/semantic.md) used 18,880 training headlines and 2,674 separate July headlines across 12 classes. All four candidates failed the release gate. Scores measure agreement with machine suggestions.
+
+| Candidate | Macro-F1 | Brier (lower is better) |
+| --- | ---: | ---: |
+| Calibrated TF-IDF | 54.27% | 0.6576 |
+| Frozen MiniLM | 38.48% | 0.7527 |
+| MiniLM with semantic relabeling | 41.06% | 0.7550 |
+| Semantic MiniLM plus 122 maritime reports | 40.22% | 0.7559 |
+
+Expansion increased weak piracy labels from 62 to 140 and airspace from 91 to 150. Semantic disambiguation changed 2,659 assignments and retained 52 piracy and 115 airspace targets. The independent verifier supported 92 airspace suggestions and zero piracy suggestions. The test set contains only 13 piracy and 14 airspace targets. Treat rare-class recall as preliminary. See [per-class results](docs/semantic-results.json).
+
+## Earlier model evaluation
 
 The automated experiment uses GDELT Events and GKG metadata, news page titles and keyword signals. The target is the least frequent suggested category for each headline. The intensity target uses Goldstein and tone thresholds. These are machine-generated proxies. GDELT metadata can describe article details absent from a headline.
 

@@ -1,0 +1,5 @@
+# Optional offline benchmarks only. Choose CPU wheels where available.
+-r requirements.txt
+torch==2.11.0
+transformers==5.7.0
+huggingface-hub==1.12.2
