@@ -82,7 +82,18 @@ def main():
     parser.add_argument("--reviewer")
     parser.add_argument("--limit", type=int, default=25)
     parser.add_argument("--export", type=Path, nargs="?", const=CORPUS)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--blind", choices=["A", "B"])
+    group.add_argument("--agreement", action="store_true")
+    group.add_argument("--export-blind", action="store_true")
     args = parser.parse_args()
+    if args.blind or args.agreement or args.export_blind:
+        if args.mongo or args.export:
+            parser.error("Blind review is local only and separate from production export")
+        from scripts.blind_review import export, run, ROOT
+        if args.export_blind:
+            return export()
+        return run(ROOT, args.blind, args.reviewer, args.limit, args.agreement)
     history = list(checked(rows(HISTORY))) if HISTORY.exists() else []
     with ExitStack() as stack:
         collection = None

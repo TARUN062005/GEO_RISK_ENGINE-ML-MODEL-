@@ -56,7 +56,7 @@ def number(text):
 
 
 def build(events=None, gkg=None, docs=()):
-    links = defaultdict(lambda: {"roots": set(), "themes": set(), "batches": set(),
+    links = defaultdict(lambda: {"ids": set(), "roots": set(), "themes": set(), "batches": set(),
                                  "goldstein": [], "tone": None})
     for batch, row in records(events, 61):
         url = key(row[60])
@@ -64,6 +64,8 @@ def build(events=None, gkg=None, docs=()):
             continue
         item = links[url]
         item["batches"].add(batch)
+        if row[0]:
+            item["ids"].add(row[0])
         item["roots"].add(row[28].zfill(2))
         score = number(row[30])
         if score is not None:
@@ -74,7 +76,7 @@ def build(events=None, gkg=None, docs=()):
             continue
         item = links[url]
         item["batches"].add(batch)
-        item["themes"].update(set(row[7].split(";")) & THEMES.keys())
+        item["themes"].update(filter(None, row[7].split(";")))
         item["tone"] = number(row[15].split(",")[0])
         match = re.search(r"<PAGE_TITLE>(.*?)</PAGE_TITLE>", row[26], re.I)
         if match:
@@ -89,7 +91,7 @@ def build(events=None, gkg=None, docs=()):
         if not item.get("title"):
             continue
         labels = {ROOT_LABEL[r] for r in item["roots"] if r in ROOT_LABEL}
-        labels.update(THEMES[t] for t in item["themes"])
+        labels.update(THEMES[t] for t in item["themes"] if t in THEMES)
         goldstein = min(item["goldstein"], default=None)
         tone = item["tone"]
         severe = (goldstein is not None and goldstein <= -7) or (tone is not None and tone <= -8)
@@ -99,7 +101,7 @@ def build(events=None, gkg=None, docs=()):
                    source="gdelt", domain="headline", title_source=item["title_source"],
                    review_source="gdelt-weak", status="pending", suggested_labels=sorted(labels),
                    suggested_intensity=intensity, goldstein_min=goldstein, tone=tone,
-                   themes=sorted(item["themes"]), cameo_roots=sorted(item["roots"]),
+                   gdelt_event_ids=sorted(item["ids"]), themes=sorted(item["themes"]), cameo_roots=sorted(item["roots"]),
                    batches=sorted(item["batches"]))
 
 

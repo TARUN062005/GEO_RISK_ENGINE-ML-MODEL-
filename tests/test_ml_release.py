@@ -58,7 +58,7 @@ def test_machine_targets_never_create_review_fields():
                suggested_labels=["conflict"], suggested_intensity=1, event_id="test",
                source_url="https://example.invalid/", raw_text="Example report")
     machine, = prepare([row])
-    assert machine["target"] == "conflict" and machine["provenance"] == "machine-weak-v1"
+    assert machine["labels"] == ["conflict"] and "target" not in machine and machine["provenance"] == "machine-weak-v1"
     with pytest.raises(ValueError):
         list(checked([machine]))
     with pytest.raises(ValueError):

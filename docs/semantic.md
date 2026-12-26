@@ -10,7 +10,7 @@ The candidate replaces sparse text features with frozen, normalized [MiniLM sent
 - The July 8 batch was reserved before fitting. Matching normalized titles and URLs stripped of queries and fragments are excluded. Paraphrases may remain. This is a separate batch, not a prospective time split. Its reference categories are machine suggestions, so a semantic correction can count as an error. This batch is now spent for future model selection.
 - The benchmark evaluates classification only. The independent production requirements for corpus provenance, intensity and regression checks still apply.
 
-## Reproduction
+## Historical reproduction at commit 8540b78
 
 Use the original and four transfer batches described in the [README](../README.md). Install the optional dependencies in an isolated environment. Only model files and public datasets are downloaded. Inference runs locally.
 

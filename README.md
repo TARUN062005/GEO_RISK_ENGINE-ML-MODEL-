@@ -31,7 +31,7 @@ FastAPI → corridor matching → event and zone scoring → RouteGuardian / Rou
 
 A missing or incompatible artifact triggers a logged fallback. Failed inference returns an unclassified event. No reports can also mean stale or missing coverage. Inspect evidence and worker freshness before interpreting a score.
 
-## Transformer evaluation
+## Historical transformer evaluation
 
 The [offline comparison](docs/semantic.md) used 18,880 training headlines and 2,674 separate July headlines across 12 classes. All four candidates failed the release gate. Scores measure agreement with machine suggestions.
 
@@ -46,7 +46,7 @@ Expansion increased weak piracy labels from 62 to 140 and airspace from 91 to 15
 
 ## Earlier model evaluation
 
-The automated experiment uses GDELT Events and GKG metadata, news page titles and keyword signals. The target is the least frequent suggested category for each headline. The intensity target uses Goldstein and tone thresholds. These are machine-generated proxies. GDELT metadata can describe article details absent from a headline.
+The automated experiment uses GDELT Events and GKG metadata, news page titles and keyword signals. The retired target was the least frequent suggested category for each headline. The intensity target uses Goldstein and tone thresholds. These are machine-generated proxies. GDELT metadata can describe article details absent from a headline.
 
 | Text classifier | Original holdout, 1,500 | Separate batches, 4,239 |
 | --- | ---: | ---: |
@@ -82,21 +82,9 @@ python -m ingestion.realtime_worker --once --interval 3600
 
 Check [health](http://127.0.0.1:8000/health), [readiness](http://127.0.0.1:8000/ready), [worker status](http://127.0.0.1:8000/worker-status) and [API documentation](http://127.0.0.1:8000/docs). The worker reports model versions and prediction counts through the worker_ml field of /metrics. A mode-level model_version may identify the scoring policy. Check individual events for classifier provenance.
 
-## Reproduce the experiments
+## Current benchmark
 
-Use a clean workspace. These commands download public archives and write local datasets. The batch builder refuses to overwrite an existing queue.
-
-```powershell
-python -m scripts.automated_batch
-python -m ml.train.automated
-foreach ($stamp in '20260514150000','20260819140000','20261226000000','20261021100000') {
-  python -m scripts.collect_review_batch $stamp --count 5 --out "data/review_queue/new$stamp.jsonl"
-}
-$inputs = (Get-ChildItem data/review_queue/new*.jsonl | Where-Object Name -notlike 'new202610*').FullName
-python -m scripts.evaluate_transfer $inputs --reserve data/review_queue/new20261021100000.jsonl
-```
-
-Inspect local metrics in data/candidate-automated/model_card.json and transfer.json. Only use trusted locally generated model files. The production loader checks the release manifest, artifact hashes, library version and classes. Experimental artifacts stay outside the release directory.
+See the [frozen split and vote coverage](docs/BLIND_AUDIT.md) and [blind review protocol](docs/REVIEW_PROTOCOL.md). The automated run now reports vote coverage only. Historical weak-target runners are retired. Model comparisons wait for human labels.
 
 ## Operations and data sources
 

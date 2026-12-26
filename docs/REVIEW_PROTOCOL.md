@@ -2,7 +2,30 @@
 
 The production classifier uses heuristics. Intensity uses rules while the trained artifact is absent. The separate tweet experiment measures binary disaster detection. It cannot qualify a headline model, even if its scores exceed the future headline thresholds.
 
-## Start reviewing
+## Current blind audit
+
+Use the existing data/review_queue/frozen-v1/blind-600.jsonl and blind.sha256. The random seed was 854078. The queue is training-period only and is not a production corpus. Share only these two files with each reviewer in separate local copies of the same directory structure. Never show source votes, model scores, the other review history or the full event file. Do not use the legacy prompts below for this round.
+
+Each person uses a distinct stable pseudonym and their assigned slot in an isolated workspace. Run from the Geo Engine root. Use one writer per slot.
+
+```powershell
+python -m scripts.review --blind A --reviewer analyst-01 --limit 25
+python -m scripts.review --blind B --reviewer analyst-02 --limit 25
+```
+
+Read the headline alone. Enter five space-separated fields. Use comma-separated values within a list, without spaces. Enter skips without recording. Type q to quit. Rerun to resume. Use unknown for insufficient evidence and never infer a disruption from a place name alone.
+
+1. Labels. Select every directly supported category from the twelve definitions below. Use safe alone for clearly irrelevant material, unknown alone if no category can be inferred. A geopolitical topic can have no freight relevance.
+2. Freight relevance. yes for an indicated operational impact, no for clearly unrelated coverage, unknown when uncertain.
+3. Modes. road, sea, air or any combination. Use none for irrelevant reports or unknown if unspecified.
+4. Primary effect. closure, delay, restriction, damage, other, none or unknown. Use the most direct stated impact. Irrelevant reports require none.
+5. Incident status. active, planned, resolved, cancelled or unknown. Do not assume that an old report is still active.
+
+After independent review, the coordinator collects review-A.jsonl and review-B.jsonl in the same frozen folder without overwriting either. Run `python -m scripts.review --agreement`. It reports paired coverage and exact agreement per field, including set equality regardless of order. Inspect unresolved IDs, missing pairs and unknowns. Adjudicate disagreements independently before any training. Keep original decisions intact. A reviewer ID is self-declared and cannot prove reviewer independence. No automatic conversion to verified labels is allowed.
+
+This 600-item audit alone cannot meet the 1,500-example production minimum. The existing gates still apply.
+
+## Legacy single-label review (separate workflow)
 
 Run from the Geo Engine root with its Python environment active.
 

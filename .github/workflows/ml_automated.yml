@@ -1,4 +1,4 @@
-name: Automated GDELT evaluation
+name: GDELT vote coverage (no training)
 on:
   push:
     branches: [ml/automated-evaluation]
@@ -24,7 +24,7 @@ jobs:
           python-version: "3.11"
           cache: pip
       - run: python -m pip install -r requirements.txt pytest
-      - run: python -m pytest -q tests/test_ml_review.py tests/test_ml_release.py
+      - run: python -m pytest -q tests/test_ml_review.py tests/test_ml_release.py tests/test_labeling.py tests/test_policy.py
       - name: Build machine labels from public GDELT archives
         run: |
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then
@@ -36,6 +36,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: automated-evaluation
-          path: data/candidate-automated/model_card.json
+          path: data/review_queue/frozen-v1/report.json
           if-no-files-found: error
           retention-days: 30

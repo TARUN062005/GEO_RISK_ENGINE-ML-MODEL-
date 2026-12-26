@@ -18,6 +18,15 @@ def rows(path):
                 yield json.loads(line)
 
 
+def voted(row, votes):
+    """Positive evidence only. An absent class is unknown, never a negative."""
+    if row.get("review_source") != "gdelt-weak" or row.get("status") != "pending":
+        raise ValueError("Expected pending machine evidence")
+    labels = sorted({label for source in votes.values() for label in source})
+    return dict(row, votes=votes, suggested_labels=labels,
+                unknown_labels=sorted(set(LABELS) - set(labels)))
+
+
 def checked(records):
     seen_ids, seen_titles, seen_urls = set(), set(), set()
     for row in records:
