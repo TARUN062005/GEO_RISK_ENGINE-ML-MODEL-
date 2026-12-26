@@ -112,6 +112,7 @@ _KEYWORD_RULES: list[tuple[str, list[tuple[str, float]]]] = [
         ("anti-government", 1.0), ("crackdown", 0.9), ("dissent", 0.8),
     ]),
     ("airspace", [
+        ("airport closed", 1.2), ("flights cancelled", 1.2), ("flight cancelled", 1.2),
         ("airspace", 1.2), ("no-fly zone", 1.3), ("flight ban", 1.2),
         ("airspace closure", 1.3), ("flight diversion", 1.0),
         ("notam", 1.0), ("restricted airspace", 1.2),
@@ -161,15 +162,50 @@ def affected_modes(label):
     return ["road", "air", "sea"]
 
 
-_COMPILED_RULES: list[tuple[str, list[tuple[re.Pattern, float]]]] = []
-for _label, _keywords in _KEYWORD_RULES:
-    _compiled = []
-    for kw, weight in _keywords:
-        try:
-            _compiled.append((re.compile(rf"\b{re.escape(kw)}", re.IGNORECASE), weight))
-        except re.error:
-            _compiled.append((re.compile(re.escape(kw), re.IGNORECASE), weight))
-    _COMPILED_RULES.append((_label, _compiled))
+# Alternatives within a rule count once, even if multiple forms occur.
+_FORMS = {
+    "casualt": "casualty casualties",
+    "extremis": "extremism extremist extremists",
+    "radicali": "radicalism radicalisation radicalization radicalised radicalized",
+    "terror": "terror terrorism terrorist terrorists",
+    "protest": "protest protests protesters protestors protesting protested",
+    "sanction": "sanction sanctions sanctioned sanctioning",
+    "embargo": "embargo embargoes embargoed",
+    "hijack": "hijack hijacks hijacked hijacking hijackings",
+    "bomb": "bomb bombs bombed bombing bombings",
+    "flood": "flood floods flooded flooding",
+    "rally": "rally rallies",
+    "treaty": "treaty treaties",
+    "blacklist": "blacklist blacklisted blacklists",
+    "riot": "riot riots rioting rioters",
+    "clashes": "clash clashes",
+    "breach": "breach breaches",
+    "penalty": "penalty penalties",
+    "crisis": "crisis crises",
+    "cancelled": "cancelled canceled",
+    "diplomat": "diplomat diplomats diplomatic",
+}
+for word in (
+    "war port airport airstrike missile warship exercise jet deployment battle civilian invasion "
+    "strike violation bombarding regiment garrison battalion base system deal budget offensive "
+    "siege explosion bomber ied hostage militant insurgent shooting attack tariff ban restriction "
+    "control freeze vessel lane ship tanker chain closure canal disruption chokepoint pirate ransom "
+    "houthi cyberattack hack threat operation demonstration march uprising revolution crackdown "
+    "zone diversion notam suspension ceasefire agreement summit negotiation ambassador minister "
+    "earthquake hurricane cyclone tsunami wildfire drought eruption landslide disaster effort "
+    "declaration evacuation shutdown blockade collapse outage rupture coup collision grounding spill"
+).split():
+    _FORMS[word] = word + " " + word + ("es" if word.endswith(("ch", "sh")) else "s")
+
+
+def _pattern(phrase):
+    words = ["(?:" + "|".join(map(re.escape, _FORMS.get(w, w).split())) + ")"
+             for w in phrase.split()]
+    return re.compile(r"\b" + " ".join(words) + r"\b", re.IGNORECASE)
+
+
+_COMPILED_RULES = [(label, [(_pattern(kw), weight) for kw, weight in keywords])
+                   for label, keywords in _KEYWORD_RULES]
 
 
 # ---------------------------------------------------------------------------

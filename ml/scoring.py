@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import math
 import logging
+from core.label_policy import POLICY
 import pickle
 from dataclasses import dataclass
 from pathlib import Path
@@ -52,14 +53,7 @@ class IntensityResult:
 # Label-based base severity (domain knowledge)
 # ---------------------------------------------------------------------------
 
-_LABEL_BASE_SEVERITY: dict[str, float] = {
-    "conflict":   0.90,
-    "terrorism":  0.95,
-    "sanction":   0.55,
-    "protest":    0.40,
-    "disaster":   0.70,
-    "safe":       0.05,
-}
+_LABEL_BASE_SEVERITY = {k: prior.severity for k, prior in POLICY.items()}
 
 # High-severity keywords for bonus signal
 _HIGH_SEVERITY_KEYWORDS = [
