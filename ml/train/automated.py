@@ -80,6 +80,7 @@ def run():
                         [QUEUE, OUT/"text_classifier_v1.pkl",intensity_path]})
     (OUT/"model_card.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf8")
     print(im,flush=True)
+    print("Experimental gates:", {"classifier": passed, "intensity": report["intensity_gate"]})
 
 
 if __name__=="__main__":

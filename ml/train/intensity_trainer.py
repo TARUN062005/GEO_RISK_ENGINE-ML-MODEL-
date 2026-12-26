@@ -48,9 +48,10 @@ def train(X: np.ndarray, y: np.ndarray, save_path: Path = ARTIFACT_PATH) -> None
         raise ValueError("Insufficient reviewed samples for production")
     if set(y) != {0, 1} or min((y == k).sum() for k in (0, 1)) < 5:
         raise ValueError("Five-fold evaluation requires five reviewed samples per class")
+    # Preserve prevalence for calibrated probabilities on imbalanced event data.
     clf = Pipeline([
         ("scaler", StandardScaler()),
-        ("lr", LogisticRegression(C=1.0, max_iter=500, class_weight="balanced")),
+        ("lr", LogisticRegression(C=1.0, max_iter=500)),
     ])
 
     # Cross-validate before persisting
