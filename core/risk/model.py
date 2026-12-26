@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import math
 import logging
+from core.label_policy import POLICY
 from dataclasses import dataclass, field
 
 from core.risk.features import EventFeatures
@@ -32,17 +33,7 @@ BLEND_MAX_WEIGHT: float = 0.60
 BLEND_MEAN_WEIGHT: float = 0.40   # must sum to 1.0
 
 # Label-level severity multipliers (caps at 1.0 after application)
-_LABEL_MULTIPLIERS: dict[str, float] = {
-    "conflict":  1.00,
-    "terrorism": 1.05,
-    "sanction":  0.75,
-    "sanctions": 0.75,
-    **dict.fromkeys(("port_closure", "border_disruption", "infrastructure", "maritime",
-                     "piracy", "shipping", "airspace", "instability"), 1.0),
-    "protest":   0.65,
-    "disaster":  0.85,
-    "safe":      0.10,
-}
+_LABEL_MULTIPLIERS = {k: prior.multiplier for k, prior in POLICY.items()}
 
 # Minimum event count to trust aggregation; below this → uncertainty penalty
 MIN_RELIABLE_EVENT_COUNT: int = 3
