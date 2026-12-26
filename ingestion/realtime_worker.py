@@ -372,7 +372,7 @@ def _enrich_event_realtime(ev_dict: dict) -> Optional[EnrichedEvent]:
         country_code=ev_dict.get("country_code"),
         ml=ml_annotation,
         ingested_at=datetime.now(timezone.utc),
-        schema_version="5",
+        schema_version="6",
         # Log5 extensions stored in the ML annotation + mongo doc
     )
 
@@ -444,6 +444,9 @@ async def ingest_cycle(mongo_collection) -> dict:
     ]
     t_ml = _time.time()
     ml_results = await asyncio.to_thread(run_ml_inference_batch, ml_items)
+    from collections import Counter
+    stats["prediction_counts"] = dict(Counter(r.label for r in ml_results))
+    stats["method_counts"] = dict(Counter(r.classification_method for r in ml_results))
     ml_elapsed = _time.time() - t_ml
     metrics.inc("ml_batch_calls")
     metrics.inc("ml_events_classified", len(ml_items))
@@ -485,7 +488,7 @@ async def ingest_cycle(mongo_collection) -> dict:
                 country_code=ev_dict.get("country_code"),
                 ml=ml_annotation,
                 ingested_at=datetime.now(timezone.utc),
-                schema_version="5",
+                schema_version="6",
             )
 
             stats["enriched"] += 1
@@ -583,6 +586,8 @@ async def run_continuous(
     from config.settings import redact_secret, validate_environment
     from ml.ner import validate_spacy_model
 
+    from ml.artifacts_io import status
+    logger.info("ML runtime: %s", status())
     # Centralized Startup Validation
     logger.info("=== Centralized Startup Validation Starting ===")
     
@@ -650,6 +655,8 @@ async def run_continuous(
                 {"_id": collection.name},
                 {"$set": {"completed": datetime.now(timezone.utc), "interval": interval_seconds,
                           "sources": stats.get("sources", {}),
+                          "ml": {**status(), "prediction_counts": stats.get("prediction_counts", {}),
+                                 "method_counts": stats.get("method_counts", {})},
                           **{"lastSuccess."+name: datetime.now(timezone.utc)
                              for name, state in stats.get("sources", {}).items() if state=="ok"},
                           **({"lastWrite": datetime.now(timezone.utc)} if stats.get("written") else {}),

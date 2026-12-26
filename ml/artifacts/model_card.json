@@ -1,0 +1,517 @@
+{
+  "status": "blocked_missing_human_reviews",
+  "as_of": "2026-12-26",
+  "production": {
+    "classifier": "heuristic",
+    "intensity": "rule_based",
+    "model_version": null,
+    "artifact_hash": null,
+    "required_reviewed_headlines": 1500,
+    "minimum_per_class": 50,
+    "classes": 12,
+    "reviewed_at_audit": 0
+  },
+  "warning": "Tweet-domain binary classification is not freight risk prediction. No score below measures production headline quality.",
+  "external_validation": {
+    "source": "https://huggingface.co/datasets/venetis/disaster_tweets/resolve/896f918ab4d22b0ad24f8e2d01b84acf0742c050/train.csv",
+    "sha256": "61111c6dc31eaffa34d1e1fa62e2395325c9bc3b38bba1941a5f1ed9b3fa60df",
+    "raw_counts": {
+      "1": 3271,
+      "0": 4342
+    },
+    "domain": "tweets only",
+    "task": "binary disaster detection",
+    "sklearn": "1.8.0",
+    "training_rows": 5425,
+    "holdout_rows": 1357,
+    "random_state": 42,
+    "macro_f1": 0.782727672346285,
+    "report": {
+      "0": {
+        "precision": 0.7922651933701658,
+        "recall": 0.8917910447761194,
+        "f1-score": 0.8390871854885898,
+        "support": 804.0
+      },
+      "1": {
+        "precision": 0.8075221238938053,
+        "recall": 0.6600361663652803,
+        "f1-score": 0.7263681592039801,
+        "support": 553.0
+      },
+      "accuracy": 0.7973470891672808,
+      "macro avg": {
+        "precision": 0.7998936586319856,
+        "recall": 0.7759136055706999,
+        "f1-score": 0.782727672346285,
+        "support": 1357.0
+      },
+      "weighted avg": {
+        "precision": 0.7984826455290256,
+        "recall": 0.7973470891672808,
+        "f1-score": 0.7931523133180747,
+        "support": 1357.0
+      }
+    },
+    "brier": 0.1444383513510329,
+    "baseline_brier": 0.24144692450159408,
+    "artifact_sha256": "6a21fc9886a6d54f055b7ffb13376af51ec7f7b719f101c1903d268a390aa6f5",
+    "review_source": "external-crisisnlp",
+    "license": "openrail (repository metadata only)",
+    "attribution": "venetis/disaster_tweets. Original annotation lineage and redistribution rights unverified. Local diagnostic only.",
+    "preprocessing": "Normalize text, strip URLs and mentions, deduplicate, exclude conflicting targets. Stratified holdout. Isotonic calibration over five training folds."
+  },
+  "weak_supervision": {
+    "source": "The GDELT Project, Events 2.0 and GKG 2.1",
+    "terms": "https://www.gdeltproject.org/about.html",
+    "rights": "GDELT datasets available without fee. No rights to republish third-party articles assumed.",
+    "review_source": "gdelt-weak",
+    "usage": "pending human review only",
+    "pending": 2316,
+    "with_suggestions": 826,
+    "events_and_gkg": 584,
+    "suggestions_per_category": {
+      "conflict": 334,
+      "diplomacy": 265,
+      "military": 125,
+      "disaster": 237,
+      "terrorism": 70,
+      "protest": 121,
+      "sanctions": 22,
+      "cyber": 48,
+      "piracy": 1
+    },
+    "queue_sha256": "f7c6a5226c2bf90fc551cfbdbfad92f9374a3e32b159f9c84906849b40af55a2",
+    "archives": [
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261225181500.export.CSV.zip",
+        "sha256": "6320c3c50bfdff4ce9ec8b33625869b5a3554ff8b1736085fe09fba34c701f42"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261225181500.gkg.csv.zip",
+        "sha256": "341b89cfe7c0d2fc3c0188c8013b01a2d5bef02c1e15c4f7300751291b6f12b5"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261225180000.export.CSV.zip",
+        "sha256": "13dfe83f0dda1349748e73868ce44c42a982b68c5ba0bb4bce4633d861f854a5"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261225180000.gkg.csv.zip",
+        "sha256": "b6d27674c393eabda35a7dc5ad077ccdb52f7e1022cdf362dde6c8c0eb0593f7"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261225174500.export.CSV.zip",
+        "sha256": "2e368aab8dca872ec3492d90255ce3703d0b3a87cc8f3c3e16041e1080254d30"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261225174500.gkg.csv.zip",
+        "sha256": "4010d5422cddb55ede194ed5be53963237f288a7df48a97ea80cac3dece08b44"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261225173000.export.CSV.zip",
+        "sha256": "f577927c9cdf63641de4f194de38d0bba98483baab683c527bfaef96f282c922"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261225173000.gkg.csv.zip",
+        "sha256": "9620bd3d412e7428ac1ca4c9d1191ecd563014e5d9903282c7739bb82e4c8c40"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261225171500.export.CSV.zip",
+        "sha256": "7f6eae108f8206d26432a61734004edcf598ebc3fdaf2818d4e325379cf54451"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261225171500.gkg.csv.zip",
+        "sha256": "36ae6e990e832d838b1d455ff8311bbad1291bb722b4d62627730fc15fae5fc7"
+      }
+    ]
+  },
+  "expanded_review": {
+    "priority_counts": {
+      "piracy": 62,
+      "airspace": 91,
+      "safe": 135,
+      "shipping": 135,
+      "sanctions": 135,
+      "cyber": 135,
+      "terrorism": 135,
+      "military": 135,
+      "protest": 135,
+      "disaster": 134,
+      "diplomacy": 134,
+      "conflict": 134
+    },
+    "priority_sha256": "b2031562df1323322602c66f75ae666db3237a0af3e39438173530c3a1db21ad",
+    "archives": [
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20260301120000.export.CSV.zip",
+        "sha256": "30a69e998f2789163d2000af131da2711ecc257e65256bb16c095d68bf46c7fe"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20260301120000.gkg.csv.zip",
+        "sha256": "5eb38a04d2276ebfffb6492e12dda3b52060eca3ee4dcc5827c2c847f4571e0d"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20260301114500.export.CSV.zip",
+        "sha256": "d16153dc725c3d4cefd1c9ac834bb7648fd4ddd759d638f903bf8612cf92d8a5"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20260301114500.gkg.csv.zip",
+        "sha256": "7dfde89b2d7e1b3bf4e785e44a56d30a080894c35b54cac5c55351ee181775bf"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20260301113000.export.CSV.zip",
+        "sha256": "8432df3f0ac9a0d27ec5a1468d6ff9d2926eeb1b23389daf6b8a686d2a5551db"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20260301113000.gkg.csv.zip",
+        "sha256": "f0db7fd72519fc147444413996a28ea29427f1f7b1168f8a7d7db491716a32a6"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20260601120000.export.CSV.zip",
+        "sha256": "63625680d60e68193db31c6ab7546da380af001606b27935f2afc1d507297eb7"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20260601120000.gkg.csv.zip",
+        "sha256": "62feb46849d983fe2da94ebf921025df840882e19c41f94b71e10bd80cb31173"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20260601114500.export.CSV.zip",
+        "sha256": "4b07ad22f1bd3c05e2dd35e8ab2752d4e35c54422b873cca8de5e08ee3b2dd7f"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20260601114500.gkg.csv.zip",
+        "sha256": "bffaff75859f514707bb401b39db3a69505443d46fb96881efb25b39220cd79b"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20260601113000.export.CSV.zip",
+        "sha256": "59a003822cbd48c1854f45ecb0ccb76b2954a2c2f2c561e2b9974796062fc53d"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20260601113000.gkg.csv.zip",
+        "sha256": "7387d95c8703c2a1b18b42459e732b9b0be5dcf2b881bc0762196788fa5aedb1"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20260915120000.export.CSV.zip",
+        "sha256": "1d89180520d6d8ca4dd43ebaa35e9b7590f43925c44e0d0544910077936db08a"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20260915120000.gkg.csv.zip",
+        "sha256": "5b2c9560129be661a90b8d8cea54fa7a76faf007ec3a65a91e8aa0f641c0dea0"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20260915114500.export.CSV.zip",
+        "sha256": "bab193749e2a0d12848ad9e7a821841a78c479fbe21dd0424c3eb371921b610d"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20260915114500.gkg.csv.zip",
+        "sha256": "1144774080b95039a11ea01dc989e2747d64d10f1780c163e390716103c0a3ec"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20260915113000.export.CSV.zip",
+        "sha256": "cb4ab7b89e10152bd1fdb5b4f2a293597322fd516249814c40bc3e9d5f66a2f9"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20260915113000.gkg.csv.zip",
+        "sha256": "46402d55b2ad956561b8d0cf49b84f40fe845772db9e4cfc2f4bf8629fd44ac7"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261209160000.export.CSV.zip",
+        "sha256": "e30828a7713239ad06083c3fde6dc6cacf26a256fd4457c29fcf99b9c2e5046b"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261209160000.gkg.csv.zip",
+        "sha256": "533a4f64e760645a06965bf2c27cb4b6eafd383a42353121872232f525987027"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261209154500.export.CSV.zip",
+        "sha256": "240accfee78a39d9580f698843cda46e2ca8f51e142829c92b1adc22f0803b37"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261209154500.gkg.csv.zip",
+        "sha256": "836f8d980392adac14700f5f833ff5002ff9e519e53c73c2e2d5f481c9877528"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261209153000.export.CSV.zip",
+        "sha256": "99e3c2b515766c8db9cc5b2df1b1f5c7abe6c5731d2ebd4d368fee7af8f3e13c"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261209153000.gkg.csv.zip",
+        "sha256": "3401c2aaadbe36c6b37b4835269d81ae98e857e7bdbcfbc1281b3567ca7ae041"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261209151500.export.CSV.zip",
+        "sha256": "170e9c2f171d284f14dd0ac5ad78bc4013a9caaba255acffda4603e77d1f9cbb"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261209151500.gkg.csv.zip",
+        "sha256": "e747aae1c20fd9e9d99c3b58c85855d71309ab180dd082c6cee98731d729cef4"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261216080000.export.CSV.zip",
+        "sha256": "3fa7b26bcf043b3376a631ff19d127e9391b28d8b0712626ca18acd32989a3d4"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261216080000.gkg.csv.zip",
+        "sha256": "d4e11e6467f1cb92a93f137a9bd71583796002a90913d7bd8054d8ecb1aee608"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261216074500.export.CSV.zip",
+        "sha256": "f5c8a7e543d687586ccffc916dfa10eff7e46ee9584c6ea7f807bad2941b2a83"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261216074500.gkg.csv.zip",
+        "sha256": "2b76b2bf7f2bd3dc05c5cf15b8be8c4b84e64b1886d2ab6c112e558c4569d037"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261216073000.export.CSV.zip",
+        "sha256": "c272b091beee3c93995ef9b69bcb9f5e159dc13c26d05d74c81b8cdb378deca8"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261216073000.gkg.csv.zip",
+        "sha256": "b70d6a0402ec5a2b7c664ec210569787a378627cf83cbfb4dd3cd3ca93fd89b4"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261216071500.export.CSV.zip",
+        "sha256": "b69f8ed91d0938e0ea8a4f0e5286ecb9878f49dc58e31918a6e9d1f783048c3e"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261216071500.gkg.csv.zip",
+        "sha256": "42b319acf859e0343b5526379515c1db22fe599367c8b4756161c76a67294506"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261222120000.export.CSV.zip",
+        "sha256": "c1fdfcde329eff538555b803f4d7934b0beef9d4a4a7d3c32afe3fd0910d8e24"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261222120000.gkg.csv.zip",
+        "sha256": "375a200bca5c706a16fb4c92fd86eff68e47d3a3b055cd682c7cd4bf6ab427d9"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261222114500.export.CSV.zip",
+        "sha256": "8ef00f1234b80fc76011cd3fb3aba31679c65679b2a7232af8a56ad88d053e08"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261222114500.gkg.csv.zip",
+        "sha256": "0b9447751d6d030fd5ce4404e62aeebe732d7d05df9264fb3b3c90ab5e0100ca"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261222113000.export.CSV.zip",
+        "sha256": "76608ed78b172295e22cf4d78e3186217e3e14c8a922d4c895812bcaac43cfc3"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261222113000.gkg.csv.zip",
+        "sha256": "d5c2dd2f008582cd08307d49959ee70b4c4b41a30506624da2eed8d4ea65751f"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261222111500.export.CSV.zip",
+        "sha256": "4e41018f104e44e9767a82e561a583ab2882941a6da1913248ad3af7c133cf68"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261222111500.gkg.csv.zip",
+        "sha256": "88bbaee72fd641ab5f0c12189c6b167217fc0e53f845006aba8ca8277177771f"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261225181500.export.CSV.zip",
+        "sha256": "6320c3c50bfdff4ce9ec8b33625869b5a3554ff8b1736085fe09fba34c701f42"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261225181500.gkg.csv.zip",
+        "sha256": "341b89cfe7c0d2fc3c0188c8013b01a2d5bef02c1e15c4f7300751291b6f12b5"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261225180000.export.CSV.zip",
+        "sha256": "13dfe83f0dda1349748e73868ce44c42a982b68c5ba0bb4bce4633d861f854a5"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261225180000.gkg.csv.zip",
+        "sha256": "b6d27674c393eabda35a7dc5ad077ccdb52f7e1022cdf362dde6c8c0eb0593f7"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261225174500.export.CSV.zip",
+        "sha256": "2e368aab8dca872ec3492d90255ce3703d0b3a87cc8f3c3e16041e1080254d30"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261225174500.gkg.csv.zip",
+        "sha256": "4010d5422cddb55ede194ed5be53963237f288a7df48a97ea80cac3dece08b44"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261225173000.export.CSV.zip",
+        "sha256": "f577927c9cdf63641de4f194de38d0bba98483baab683c527bfaef96f282c922"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261225173000.gkg.csv.zip",
+        "sha256": "9620bd3d412e7428ac1ca4c9d1191ecd563014e5d9903282c7739bb82e4c8c40"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261225171500.export.CSV.zip",
+        "sha256": "7f6eae108f8206d26432a61734004edcf598ebc3fdaf2818d4e325379cf54451"
+      },
+      {
+        "url": "https://data.gdeltproject.org/gdeltv2/20261225171500.gkg.csv.zip",
+        "sha256": "36ae6e990e832d838b1d455ff8311bbad1291bb722b4d62627730fc15fae5fc7"
+      }
+    ],
+    "diagnostic": {
+      "production_eligible": false,
+      "target": "weak suggestion agreement only",
+      "source_sha256": "2c14886980a153a981a34bfcf9106bf7a52ebd38b4e7409c1f6ee6828852e671",
+      "counts": {
+        "airspace": 91,
+        "disaster": 1220,
+        "conflict": 1245,
+        "terrorism": 606,
+        "military": 648,
+        "diplomacy": 1568,
+        "shipping": 211,
+        "protest": 1057,
+        "sanctions": 269,
+        "cyber": 373,
+        "safe": 146,
+        "piracy": 62
+      },
+      "training": 5996,
+      "holdout": 1500,
+      "scores": {
+        "macro_f1": 0.5621449465141618,
+        "brier": 0.6408099080201997,
+        "baseline_brier": 0.8630086737834118,
+        "calibration": [
+          {
+            "bin": 1,
+            "count": 5,
+            "confidence": 0.19245337379296776,
+            "accuracy": 0.2
+          },
+          {
+            "bin": 2,
+            "count": 268,
+            "confidence": 0.26436648769251436,
+            "accuracy": 0.208955223880597
+          },
+          {
+            "bin": 3,
+            "count": 392,
+            "confidence": 0.35139213581058915,
+            "accuracy": 0.37755102040816324
+          },
+          {
+            "bin": 4,
+            "count": 347,
+            "confidence": 0.45088531496347656,
+            "accuracy": 0.5014409221902018
+          },
+          {
+            "bin": 5,
+            "count": 218,
+            "confidence": 0.546136518555251,
+            "accuracy": 0.6651376146788991
+          },
+          {
+            "bin": 6,
+            "count": 162,
+            "confidence": 0.6516507655685908,
+            "accuracy": 0.8271604938271605
+          },
+          {
+            "bin": 7,
+            "count": 97,
+            "confidence": 0.7403714513441613,
+            "accuracy": 0.9278350515463918
+          },
+          {
+            "bin": 8,
+            "count": 11,
+            "confidence": 0.8337596909542604,
+            "accuracy": 1.0
+          }
+        ],
+        "classes": {
+          "airspace": {
+            "precision": 0.7894736842105263,
+            "recall": 0.8333333333333334,
+            "f1-score": 0.8108108108108109,
+            "support": 18.0,
+            "pr_auc": 0.9196901290189978
+          },
+          "conflict": {
+            "precision": 0.5365853658536586,
+            "recall": 0.44176706827309237,
+            "f1-score": 0.4845814977973568,
+            "support": 249.0,
+            "pr_auc": 0.5207560863238112
+          },
+          "cyber": {
+            "precision": 0.5409836065573771,
+            "recall": 0.44,
+            "f1-score": 0.4852941176470588,
+            "support": 75.0,
+            "pr_auc": 0.4774115808738309
+          },
+          "diplomacy": {
+            "precision": 0.38257575757575757,
+            "recall": 0.643312101910828,
+            "f1-score": 0.47980997624703087,
+            "support": 314.0,
+            "pr_auc": 0.5032538640842953
+          },
+          "disaster": {
+            "precision": 0.5172413793103449,
+            "recall": 0.5532786885245902,
+            "f1-score": 0.5346534653465347,
+            "support": 244.0,
+            "pr_auc": 0.5804763297903657
+          },
+          "military": {
+            "precision": 0.6376811594202898,
+            "recall": 0.3384615384615385,
+            "f1-score": 0.44221105527638194,
+            "support": 130.0,
+            "pr_auc": 0.4668885590800005
+          },
+          "piracy": {
+            "precision": 0.4,
+            "recall": 0.3333333333333333,
+            "f1-score": 0.36363636363636365,
+            "support": 12.0,
+            "pr_auc": 0.39323361031441395
+          },
+          "protest": {
+            "precision": 0.5328947368421053,
+            "recall": 0.38207547169811323,
+            "f1-score": 0.44505494505494503,
+            "support": 212.0,
+            "pr_auc": 0.48289771600669906
+          },
+          "safe": {
+            "precision": 0.8484848484848485,
+            "recall": 0.9655172413793104,
+            "f1-score": 0.9032258064516129,
+            "support": 29.0,
+            "pr_auc": 0.9200137702617264
+          },
+          "sanctions": {
+            "precision": 0.6060606060606061,
+            "recall": 0.37037037037037035,
+            "f1-score": 0.45977011494252873,
+            "support": 54.0,
+            "pr_auc": 0.4496142565354198
+          },
+          "shipping": {
+            "precision": 0.8085106382978723,
+            "recall": 0.9047619047619048,
+            "f1-score": 0.8539325842696629,
+            "support": 42.0,
+            "pr_auc": 0.9296549933564069
+          },
+          "terrorism": {
+            "precision": 0.5975609756097561,
+            "recall": 0.4049586776859504,
+            "f1-score": 0.4827586206896552,
+            "support": 121.0,
+            "pr_auc": 0.488939528808077
+          }
+        }
+      }
+    }
+  }
+}

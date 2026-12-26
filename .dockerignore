@@ -12,3 +12,6 @@ scripts/test_*.py
 *.key
 .quota_state
 cache/
+
+data/
+*.joblib

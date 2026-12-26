@@ -217,3 +217,13 @@ One-command local CLI remains:
 ```bash
 python run_live.py --origin "Mumbai, India" --destination "Dubai, UAE"
 ```
+
+## ML artifact lifecycle
+
+Production continues to read the worker's stored annotations. The manual ML diagnostics workflow fits and reloads a temporary binary tweet model, publishing aggregate metrics only. It has no MongoDB access or repository write permissions. No trained headline model ships with this change. Keep raw review data and external diagnostic artifacts out of Docker and Git. Follow [the review protocol](docs/REVIEW_PROTOCOL.md) before considering production training.
+
+
+The manual ml_train workflow validates an approved snapshot or exports human decisions from the configured MongoDB collection. Local JSONL files are ignored and are not automatically available in Actions. A scheduled run retrains on the first eligible dataset, a net increase of 300 reviews, or reviewed-label population stability index above 0.25. It uploads only a qualified candidate. Promotion is separate from training. Review the workflow origin and evaluation results before promoting both trusted pickle files and the matching manifest together to ml/artifacts. Never load an untrusted pickle. A hash checks consistency, not authenticity. Use the exact scikit-learn version in the card. The worker checks hashes, versions and class sets before loading. Inspect worker_ml in /metrics for the last worker report and per-event provenance in analysis responses.
+
+
+The automated branch runs ml_automated.yml on push. Weekly schedules take effect on the default branch only. The automated workflow rebuilds weak labels from GDELT with no human input. It evaluates classifier agreement with machine labels and intensity agreement with the Goldstein/tone proxy. It publishes aggregate metrics only. Experimental files stay in data/candidate-automated, separate from runtime. Passing proxy metrics would not establish accuracy on independent judgments.

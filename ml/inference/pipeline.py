@@ -49,7 +49,7 @@ def run_ml_inference(
         MLAnnotation — all pre-computed ML fields, ready for storage.
 
     Raises:
-        Never. All errors are caught internally; falls back to safe defaults.
+        Never. All errors are caught internally; falls back to unclassified results.
     """
     try:
         # ── A. Event Classification ──────────────────────────────────────
@@ -80,6 +80,8 @@ def run_ml_inference(
             label_confidence=classification.confidence,
             label_scores=classification.scores,
             classification_method=classification.method,
+            model_version=classification.model_version, artifact_hash=classification.artifact_hash,
+            intensity_version=intensity.model_version, intensity_hash=intensity.artifact_hash,
             location_names=ner_result.unique_locations,
             ner_method=ner_result.method,
             intensity_score=intensity.score,
@@ -88,9 +90,9 @@ def run_ml_inference(
         )
 
     except Exception as exc:
-        logger.exception("[%s] ML inference failed: %s — using safe defaults", event_id, exc)
+        logger.exception("[%s] ML inference failed: %s — using unclassified results", event_id, exc)
         return MLAnnotation(
-            label="safe",
+            label="unclassified",
             label_confidence=0.0,
             label_scores={},
             classification_method="error",
@@ -98,7 +100,7 @@ def run_ml_inference(
             ner_method="error",
             intensity_score=0.0,
             intensity_method="error",
-            intensity_explanation={"error": str(exc)},
+            intensity_explanation={},
         )
 
 
@@ -132,7 +134,7 @@ def run_ml_inference_batch(
         classifications = classify_batch(texts)
     except Exception as exc:
         logger.warning("Batch classify failed: %s — falling back to sequential", exc)
-        classifications = [classify_event(t) for t in texts]
+        return [run_ml_inference(eid, text) for eid, text in items]
 
     logger.info("[Batch ML] Classified %d events in one pass.", len(texts))
 
@@ -157,6 +159,8 @@ def run_ml_inference_batch(
                 label_confidence=cls.confidence,
                 label_scores=cls.scores,
                 classification_method=cls.method,
+                model_version=cls.model_version, artifact_hash=cls.artifact_hash,
+                intensity_version=intensity.model_version, intensity_hash=intensity.artifact_hash,
                 location_names=ner_result.unique_locations,
                 ner_method=ner_result.method,
                 intensity_score=intensity.score,
@@ -167,7 +171,7 @@ def run_ml_inference_batch(
         except Exception as exc:
             logger.warning("[%s] Batch item ML failed: %s", event_id, exc)
             results.append(MLAnnotation(
-                label="safe",
+                label="unclassified",
                 label_confidence=0.0,
                 label_scores={},
                 classification_method="error",
@@ -175,7 +179,7 @@ def run_ml_inference_batch(
                 ner_method="error",
                 intensity_score=0.0,
                 intensity_method="error",
-                intensity_explanation={"error": str(exc)},
+                intensity_explanation={},
             ))
 
     return results

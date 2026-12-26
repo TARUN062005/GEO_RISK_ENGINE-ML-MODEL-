@@ -111,6 +111,7 @@ def run(
     top_events = [
         {
             "event_id":   ev.event_id,
+            **_provenance(ev.ml),
             "label":      ev.ml.label,
             "confidence": ev.ml.label_confidence,
             "intensity":  ev.ml.intensity_score,
@@ -208,6 +209,7 @@ async def analyze_route_real(
             "location":    [ev_lat, ev_lon],
             "distance_km": distances_km.get(ev.event_id, 0.0),
             "intensity":   ev.ml.intensity_score,
+            **_provenance(ev.ml),
             "label":       ev.ml.label,
         })
 
@@ -273,6 +275,7 @@ def _build_mode_events_payload(
             "location":    [ev.location.coordinates[1], ev.location.coordinates[0]],
             "distance_km": distances_km.get(ev.event_id, 0.0),
             "intensity":   ev.ml.intensity_score,
+            **_provenance(ev.ml),
             "label":       ev.ml.label,
         }
         for ev in sorted_evs[:limit]
@@ -486,7 +489,7 @@ def _build_evidence_payload(
             "source_weight": reliability(ev),
             "ingested_at": ev.ingested_at.isoformat(),
             "seeded": ev.source == "seed",
-            "classification_method": ev.ml.classification_method,
+            **_provenance(ev.ml),
             "intensity_method": ev.ml.intensity_method,
             "ner_method": ev.ml.ner_method,
             "headline":    ev.raw_text[:150].strip() + ("…" if len(ev.raw_text) > 150 else ""),
@@ -501,6 +504,7 @@ def _build_evidence_payload(
             "zones":       zones,
             "confidence":  round(ev.ml.label_confidence, 4),
             "intensity":   round(ev.ml.intensity_score, 4),
+            **_provenance(ev.ml),
             "label":       ev.ml.label,
             "credibility": round(credibility, 4) if credibility is not None else None,
             "combined_credibility": round(combined_credibility, 4),
@@ -890,3 +894,9 @@ async def analyze_single_mode_v5(
         "analyzed_at":        datetime.now(timezone.utc).isoformat(),
         "timings":            timings,
     }
+
+
+def _provenance(ml):
+    return {field: getattr(ml, field, None) for field in (
+        "classification_method", "model_version", "artifact_hash",
+        "intensity_method", "intensity_version", "intensity_hash")}

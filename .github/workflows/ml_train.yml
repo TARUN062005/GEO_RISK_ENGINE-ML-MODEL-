@@ -1,0 +1,45 @@
+name: Train reviewed headline models
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reviewed-ml
+  cancel-in-progress: false
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Read human decisions if no approved snapshot exists
+        env:
+          MONGO_URI: ${{ secrets.MONGO_URI }}
+        run: |
+          if [ ! -f data/reviewed_corpus.jsonl ]; then
+            test -n "$MONGO_URI"
+            python -m scripts.review --mongo --export data/reviewed_corpus.jsonl
+          fi
+      - name: Validate data and train both models
+        run: |
+          python -m ml.train.corpus
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            python -m ml.train.text_trainer --scheduled
+          else
+            python -m ml.train.text_trainer
+          fi
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('data/candidate/model_card.json') != ''
+        with:
+          name: qualified-models
+          path: data/candidate/
+          if-no-files-found: error
+          retention-days: 14

@@ -27,3 +27,11 @@ redis_data/
 *.pkl
 
 /graphify-out/
+
+/data/external_datasets/
+/data/review_queue/
+/data/*.jsonl
+*.joblib
+
+/data/candidate*/
+/data/audits/

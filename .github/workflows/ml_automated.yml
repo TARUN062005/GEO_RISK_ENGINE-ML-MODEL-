@@ -1,0 +1,41 @@
+name: Automated GDELT evaluation
+on:
+  push:
+    branches: [ml/automated-evaluation]
+  workflow_dispatch:
+  schedule:
+    - cron: "12 4 * * 1"
+permissions:
+  contents: read
+concurrency:
+  group: ml-automated
+  cancel-in-progress: false
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: python -m pip install -r requirements.txt pytest
+      - run: python -m pytest -q tests/test_ml_review.py tests/test_ml_release.py
+      - name: Build machine labels from public GDELT archives
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            python -m scripts.automated_batch --recent
+          else
+            python -m scripts.automated_batch
+          fi
+      - run: python -m ml.train.automated
+      - uses: actions/upload-artifact@v4
+        with:
+          name: automated-evaluation
+          path: data/candidate-automated/model_card.json
+          if-no-files-found: error
+          retention-days: 30

@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import math
 import logging
-import pickle
+from ml.artifacts_io import load
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -45,7 +45,9 @@ class IntensityInput:
 class IntensityResult:
     score: float               # normalized [0, 1]
     explanation: dict[str, float]  # feature → contribution
-    method: str                # "rule_based" | "logistic"
+    method: str
+    model_version: str | None = None
+    artifact_hash: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -142,15 +144,7 @@ class LearnedIntensityScorer:
             return
         LearnedIntensityScorer._load_attempted = True
 
-        if MODEL_PATH.exists():
-            try:
-                with MODEL_PATH.open("rb") as f:
-                    LearnedIntensityScorer._model = pickle.load(f)
-                logger.info("Loaded intensity LR model from %s", MODEL_PATH)
-            except Exception as exc:
-                logger.warning("Failed to load LR model (%s). Using rule-based.", exc)
-        else:
-            logger.info("No trained model artifact at %s. Using rule-based.", MODEL_PATH)
+        LearnedIntensityScorer._model, _, _ = load(MODEL_PATH)
 
     def predict(self, features: np.ndarray) -> Optional[float]:
         self._load()
@@ -169,38 +163,6 @@ _learned_scorer = LearnedIntensityScorer()
 
 
 # ---------------------------------------------------------------------------
-# Training helper (offline use)
-# ---------------------------------------------------------------------------
-
-def train_intensity_model(
-    X: np.ndarray,
-    y: np.ndarray,
-    save_path: Path = MODEL_PATH,
-) -> None:
-    """
-    Train and persist LogisticRegression on labeled feature matrix.
-    X shape: (n_samples, 6)
-    y shape: (n_samples,) – binary (0=low, 1=high)
-    """
-    from sklearn.linear_model import LogisticRegression  # type: ignore
-    from sklearn.preprocessing import StandardScaler      # type: ignore
-    from sklearn.pipeline import Pipeline                 # type: ignore
-
-    clf = Pipeline([
-        ("scaler", StandardScaler()),
-        ("lr", LogisticRegression(C=1.0, max_iter=500, class_weight="balanced")),
-    ])
-    clf.fit(X, y)
-    save_path.parent.mkdir(parents=True, exist_ok=True)
-    with save_path.open("wb") as f:
-        pickle.dump(clf, f)
-    logger.info("Saved intensity model to %s", save_path)
-
-
-# ---------------------------------------------------------------------------
-# Public interface
-# ---------------------------------------------------------------------------
-
 def score_intensity(inp: IntensityInput) -> IntensityResult:
     """
     Main entry — returns normalized intensity score in [0, 1].
@@ -217,6 +179,8 @@ def score_intensity(inp: IntensityInput) -> IntensityResult:
             score=learned_score,
             explanation=contributions,
             method="logistic",
+            model_version=load(MODEL_PATH)[1]["version"],
+            artifact_hash=load(MODEL_PATH)[1]["sha256"],
         )
 
     # Rule-based fallback
