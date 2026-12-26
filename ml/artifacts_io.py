@@ -6,6 +6,7 @@ import pickle
 from functools import lru_cache
 from pathlib import Path
 
+EXPERIMENTAL_AI = "experimental-ai"
 ROOT = Path(__file__).parent / "artifacts"
 TEXT = ROOT / "text_classifier_v1.pkl"
 INTENSITY = ROOT / "intensity_lr.pkl"
@@ -20,6 +21,8 @@ def load(path):
         if card["status"] != "qualified":
             raise ValueError("no qualified release")
         meta = card["artifacts"][path.name]
+        if meta.get("status") == EXPERIMENTAL_AI:
+            raise ValueError("experimental-ai cannot run in production")
         content = path.read_bytes()
         if hashlib.sha256(content).hexdigest() != meta["sha256"]:
             raise ValueError("artifact hash mismatch")
