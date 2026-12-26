@@ -25,3 +25,5 @@ redis_data/
 *.pem
 *.key
 *.pkl
+
+/graphify-out/

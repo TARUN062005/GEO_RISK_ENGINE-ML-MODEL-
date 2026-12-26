@@ -55,6 +55,8 @@ class RawEvent:
     publisher: str = "GDELT Project"
 
 
+from ingestion.result import Batch
+
 async def fetch_latest_events(max_events: int = 25) -> list[RawEvent]:
     """
     Fetch recent geopolitical articles via GDELT DOC 2.0 API.
@@ -82,7 +84,7 @@ async def fetch_latest_events(max_events: int = 25) -> list[RawEvent]:
     # Log15: Check quota before fetching
     if not qm.can_fetch("gdelt"):
         qm.log_skip("gdelt")
-        return events
+        return Batch(status="rate_limited")
 
     # Log15: Check rate limiter cooldown
     if limiter.is_in_cooldown:
@@ -90,7 +92,7 @@ async def fetch_latest_events(max_events: int = 25) -> list[RawEvent]:
             "[GDELT] Rate limiter in cooldown (%.0fs remaining). Skipping.",
             limiter.cooldown_remaining,
         )
-        return events
+        return Batch(status="rate_limited")
 
     # Single combined query — avoids double API calls and rate limits
     query = "(conflict OR military OR missile OR sanctions OR maritime OR shipping OR piracy)"
@@ -112,7 +114,7 @@ async def fetch_latest_events(max_events: int = 25) -> list[RawEvent]:
                 try:
                     from ingestion.quota_manager import reserve
                     if not await reserve("gdelt", retry=attempt > 0):
-                        return []
+                        return Batch(status="rate_limited")
                     resp = await client.get(GDELT_DOC_API, params=params)
 
                     if resp.status_code == 429:
@@ -124,7 +126,7 @@ async def fetch_latest_events(max_events: int = 25) -> list[RawEvent]:
                                 "Giving up for this cycle."
                             )
                             qm.record_failure("gdelt")
-                            return []
+                            return Batch(status="rate_limited")
 
                         # Check Retry-After header
                         retry_after = resp.headers.get("Retry-After")
@@ -140,7 +142,7 @@ async def fetch_latest_events(max_events: int = 25) -> list[RawEvent]:
                             attempt + 1, MAX_RETRIES, wait,
                         )
                         if wait > 10:
-                            return []  # Defer long cooldowns to the next ingestion cycle.
+                            return Batch(status="rate_limited")
                         await asyncio.sleep(wait)
                         continue
 
@@ -155,9 +157,9 @@ async def fetch_latest_events(max_events: int = 25) -> list[RawEvent]:
                         wait = limiter.record_429()
                         if attempt + 1 >= MAX_RETRIES or not limiter.should_retry:
                             qm.record_failure("gdelt")
-                            return []
+                            return Batch(status="rate_limited")
                         if wait > 10:
-                            return []  # Defer long cooldowns to the next ingestion cycle.
+                            return Batch(status="rate_limited")
                         await asyncio.sleep(wait)
                         continue
 
@@ -170,7 +172,7 @@ async def fetch_latest_events(max_events: int = 25) -> list[RawEvent]:
                     )
                     if attempt < MAX_RETRIES - 1:
                         if wait > 10:
-                            return []  # Defer long cooldowns to the next ingestion cycle.
+                            return Batch(status="failed")
                         await asyncio.sleep(wait)
                         continue
                     raise
@@ -184,7 +186,7 @@ async def fetch_latest_events(max_events: int = 25) -> list[RawEvent]:
                     )
                     if attempt < MAX_RETRIES - 1:
                         if wait > 10:
-                            return []  # Defer long cooldowns to the next ingestion cycle.
+                            return Batch(status="failed")
                         await asyncio.sleep(wait)
                         continue
                     raise
@@ -192,7 +194,7 @@ async def fetch_latest_events(max_events: int = 25) -> list[RawEvent]:
             if data is None:
                 logger.warning("[GDELT DOC] All retries exhausted — no data returned.")
                 qm.record_failure("gdelt")
-                return []
+                return Batch(status="failed")
 
             # Record successful API request
             qm.record_request("gdelt", count=1)
@@ -234,5 +236,6 @@ async def fetch_latest_events(max_events: int = 25) -> list[RawEvent]:
         except Exception:
             pass
 
+        return Batch(status="failed")
     logger.info("[GDELT] Total: %d events via DOC API", len(events))
-    return events
+    return Batch(events)

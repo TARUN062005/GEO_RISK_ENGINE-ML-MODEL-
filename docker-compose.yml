@@ -3,8 +3,9 @@ services:
     image: mongo:7
     container_name: geo-risk-mongo
     restart: unless-stopped
-    ports:
-      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:?required}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:?required}
     volumes:
       - mongo_data:/data/db
     healthcheck:
@@ -21,7 +22,7 @@ services:
       - .env
     environment:
       APP_ENV: production
-      MONGO_URI: mongodb://mongo:27017
+      MONGO_URI: mongodb://${MONGO_USER:?required}:${MONGO_PASSWORD:?required}@mongo:27017/?authSource=admin
       MONGO_DB: geo_risk
       MONGO_COLLECTION: geo_events
       # Log15: API does not need HF models — force offline mode
@@ -53,7 +54,7 @@ services:
       - .env
     environment:
       APP_ENV: production
-      MONGO_URI: mongodb://mongo:27017
+      MONGO_URI: mongodb://${MONGO_USER:?required}:${MONGO_PASSWORD:?required}@mongo:27017/?authSource=admin
       MONGO_DB: geo_risk
       MONGO_COLLECTION: geo_events
       # Log16: Quota-aware scheduling config (hard daily limits)
@@ -89,11 +90,11 @@ services:
     restart: unless-stopped
     profiles:
       - cache
-    ports:
-      - "6379:6379"
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?required}
     volumes:
       - redis_data:/data
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    command: ["sh", "-ec", 'exec redis-server --save "" --appendonly no --requirepass "$$REDIS_PASSWORD"']
 
   analyze:
     build: .
@@ -103,7 +104,7 @@ services:
     env_file:
       - .env
     environment:
-      MONGO_URI: mongodb://mongo:27017
+      MONGO_URI: mongodb://${MONGO_USER:?required}:${MONGO_PASSWORD:?required}@mongo:27017/?authSource=admin
       MONGO_DB: geo_risk
       MONGO_COLLECTION: geo_events
     depends_on:

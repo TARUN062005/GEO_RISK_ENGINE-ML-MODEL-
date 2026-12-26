@@ -14,9 +14,9 @@ class Events:
         self.docs = docs
         self.queries = []
 
-    def find(self, query, limit):
+    def find(self, query, limit=None):
         self.queries.append(query)
-        assert limit > 0
+        assert limit is None
 
         async def stream():
             for doc in self.docs:
@@ -32,7 +32,7 @@ async def test_geometry_and_no_evidence():
     assert mode["geometry_method"] == "supplied"
     assert mode["status"] == "INSUFFICIENT_DATA"
     assert mode["safety_score"] is None
-    assert db.queries[0]["location"]["$nearSphere"]["$geometry"]["coordinates"] == [40,10]
+    assert db.queries[0]["$or"][0]["location"]["$geoWithin"]["$centerSphere"][0] == [40,10]
     assert db.queries[0]["source"]["$ne"] == "seed"
     with pytest.raises(ValueError):
         await analyze_single_mode_v5("One", "Two", "road", db, geometry=[(40,91),(41,10)])
@@ -110,3 +110,10 @@ async def test_quota_denial():
             return SimpleNamespace(modified_count=0)
     with shared_budget({"provider_budgets": Budget()}):
         assert not await reserve("newsapi")
+
+@pytest.mark.asyncio
+async def test_batch_count():
+    from storage.repository import get_events_near_route
+    db = Events([])
+    await get_events_near_route([(0,0),(0,90)],db)
+    assert len(db.queries) <= 9

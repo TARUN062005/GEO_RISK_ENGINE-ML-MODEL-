@@ -4,15 +4,15 @@ storage/repository.py
 MongoDB Repository — Geo-Aware Queries (Log3)
 
 Provides the geo query layer used by the API.
-Uses MongoDB 2dsphere index — NO full collection scan.
+Geographic queries target the MongoDB location 2dsphere index.
 
 Key function:
   get_events_near_route(route_points, radius_km, collection)
-    → list[EnrichedEvent]
+    → events, distances, truncated
 
 Design:
-  - Route is sampled into waypoints (every ~25 km arc)
-  - Each waypoint issues a $geoWithin / $nearSphere query
+  - Route is sampled into waypoints (adaptive spacing)
+  - Batches of waypoints use $geoWithin queries
   - Results deduplicated by event_id
   - Only events with schema_version >= "2" returned (Log2+ schema)
 """
@@ -21,7 +21,9 @@ from __future__ import annotations
 
 import logging
 import math
-from typing import Any
+from bisect import insort
+from pymongo.errors import OperationFailure
+from ml.classifier import affected_modes
 
 from storage.schema import EnrichedEvent, from_mongo_doc
 
@@ -126,7 +128,9 @@ async def get_events_near_route(
     radius_km: float = DEFAULT_RADIUS_KM,
     max_results: int = 200,
     min_label_confidence: float = 0.50,  # Log3: confidence threshold
-) -> tuple[list[EnrichedEvent], dict[str, float]]:
+    mode: str | None = None,
+    max_time_ms: int | None = 5000,
+) -> tuple[list[EnrichedEvent], dict[str, float], bool]:
     """
     Query MongoDB for all enriched events within `radius_km` of any
     route waypoint. Uses the 2dsphere index — no collection scan.
@@ -138,13 +142,25 @@ async def get_events_near_route(
         max_results:         Cap total results to prevent overload.
         min_label_confidence: Discard events below this confidence (Log3).
 
+        mode:                Optional transport filter applied before ranking.
+
+        max_time_ms: Positive MongoDB server budget per query attempt (default
+            5000 ms, None uses the driver default). Not a route-wide deadline.
+
+    Retry a rejected disk-sort option or sort memory failure once without
+    sorting, only before the first document. Stream the entire retry through
+    the same bounded selection. Propagate timeouts and partial cursor errors.
+
     Returns:
         Tuple of:
           - list[EnrichedEvent]: deduplicated events near route
           - dict[str, float]:   {event_id → distance_km from route}
+          - bool: a distinct eligible incident exceeded the result cap
     """
     from datetime import datetime, timezone, timedelta
     from config.settings import MAX_EVENT_AGE_HOURS
+    if max_time_ms is not None and (type(max_time_ms) is not int or max_time_ms <= 0):
+        raise ValueError("max_time_ms must be a positive integer or None")
     now = datetime.now(timezone.utc)
     length = sum(_haversine_km(*a, *b) for a, b in zip(route, route[1:]))
     spacing = max(length / 100, min(radius_km, WAYPOINT_SPACING_KM))
@@ -153,53 +169,109 @@ async def get_events_near_route(
     logger.info("Route sampled: %d waypoints (spacing=%.0f km)", len(waypoints), WAYPOINT_SPACING_KM)
 
     radius_meters = (radius_km + spacing / 2) * 1000.0
-    seen_ids = set()
-    raw_docs: list[dict[str, Any]] = []
+    if max_results < 0:
+        raise ValueError("max_results cannot be negative")
 
-    for lat, lon in waypoints:
-        cursor = collection.find(
-            {
-                "location": {
-                    "$nearSphere": {
-                        "$geometry": {"type": "Point", "coordinates": [lon, lat]},
-                        "$maxDistance": radius_meters,
-                    }
-                },
+    # Keep only the best K ranks and their deduplication keys across all cursors.
+    # No awaits while updating the shared selection.
+    ranks = []
+    selected = {}
+    owners = {}
+    truncated = False
+
+    def discard(rank):
+        ranks.remove(rank)
+        _, keys = selected.pop(rank)
+        for key in keys:
+            del owners[key]
+
+    def consider(doc):
+        nonlocal truncated
+        annotation = doc.get("ml") or {}
+        label = annotation.get("label")
+        if (doc.get("source") == "seed" or doc.get("seeded") or
+                annotation.get("classification_method") == "seed" or
+                label in {"safe", "unknown", "unclassified"} or
+                (mode is not None and mode not in affected_modes(label))):
+            return
+        ev = from_mongo_doc(doc)
+        score = ev.ml.intensity_score
+        if not math.isfinite(score):
+            return
+        # Once overflow is proven, weaker candidates cannot improve the selection.
+        if truncated and (not max_results or (len(ranks) == max_results and -score > ranks[-1][0])):
+            return
+        lon, lat = ev.location.coordinates
+        distance = _min_distance_to_route(lat, lon, dense)
+        if distance > radius_km:
+            return
+        rank = (-score, distance, str(ev.event_id))
+        keys = incident_keys(doc) | {("event", ev.event_id)}
+        duplicates = {owners[key] for key in keys if key in owners}
+        if duplicates and min(duplicates) <= rank:
+            return
+        for previous in duplicates:
+            discard(previous)
+        if len(ranks) == max_results:
+            truncated = True
+            if not ranks or rank >= ranks[-1]:
+                return
+            discard(ranks[-1])
+        insort(ranks, rank)
+        selected[rank] = (ev, keys)
+        for key in keys:
+            owners[key] = rank
+
+    import asyncio
+    semaphore = asyncio.Semaphore(3)
+
+    async def fetch_batch(batch):
+        async with semaphore:
+            query = {
+                "$or": [{"location": {"$geoWithin": {"$centerSphere": [
+                    [lon, lat], radius_meters / 6371000.0
+                ]}}} for lat, lon in batch],
                 "published_at": {"$gte": now - timedelta(hours=MAX_EVENT_AGE_HOURS), "$lte": now},
                 "source": {"$ne": "seed"},
                 "seeded": {"$ne": True},
-                "ml.label": {"$nin": ["safe", "unknown"]},
+                "ml.classification_method": {"$ne": "seed"},
+                "ml.label": {"$nin": ["safe", "unknown", "unclassified"]},
                 "ml.label_confidence": {"$gte": min_label_confidence},
-                "schema_version": {"$gte": "2"},          # Log2+ schema only
-            },
-            limit=max(1, math.ceil(max_results * 2 / len(waypoints))),
-        )
-        async for doc in cursor:
-            keys = incident_keys(doc)
-            if seen_ids.isdisjoint(keys):
-                seen_ids.update(keys)
-                raw_docs.append(doc)
+                "schema_version": {"$gte": "2"},
+            }
+            for ranked in (True, False):
+                cursor = collection.find(query)
+                ordered = ranked and hasattr(cursor, "sort")
+                started = False
+                try:
+                    if hasattr(cursor, "batch_size"):
+                        cursor.batch_size(min(64, max_results + 1))
+                    if max_time_ms is not None and hasattr(cursor, "max_time_ms"):
+                        cursor.max_time_ms(max_time_ms)
+                    if ordered:
+                        cursor.sort("ml.intensity_score", -1)
+                        cursor.allow_disk_use(True)
+                    async for doc in cursor:
+                        started = True
+                        if ordered and truncated and len(ranks) == max_results:
+                            score = (doc.get("ml") or {}).get("intensity_score")
+                            if not ranks or (isinstance(score, (int, float)) and score < -ranks[-1][0]):
+                                break
+                        try:
+                            consider(doc)
+                        except (ValueError, KeyError, TypeError, AttributeError, IndexError) as exc:
+                            logger.warning("Invalid event %s: %s", doc.get("_id"), exc)
+                    return
+                except OperationFailure as exc:
+                    unsupported = exc.code in {2, 9, 72, 303, 40415} and "allowdiskuse" in str(exc).lower()
+                    if not ordered or started or not (unsupported or exc.code in {16819, 292}):
+                        raise
+                    logger.warning("Mongo sort rejected (%s), retrying unsorted", exc.code)
+                finally:
+                    if hasattr(cursor, "close"):
+                        await cursor.close()
 
-
-
-    logger.info("Geo query returned %d unique events.", len(raw_docs))
-
-    # Deserialize + compute per-event distances
-    events: list[EnrichedEvent] = []
-    distances: dict[str, float] = {}
-
-    for doc in raw_docs:
-        try:
-            ev = from_mongo_doc(doc)
-            # Distance from event to nearest point on route
-            ev_lon, ev_lat = ev.location.coordinates
-            dist = _min_distance_to_route(ev_lat, ev_lon, dense)
-            if dist > radius_km:
-                continue
-            events.append(ev)
-            distances[ev.event_id] = round(dist, 3)
-        except Exception as exc:
-            logger.warning("Failed to deserialize event %s: %s", doc.get("_id"), exc)
-
-    events.sort(key=lambda e: distances[e.event_id])
-    return events[:max_results], distances
+    await asyncio.gather(*(fetch_batch(waypoints[i:i+12]) for i in range(0, len(waypoints), 12)))
+    events = [selected[rank][0] for rank in ranks]
+    distances = {ev.event_id: round(rank[1], 3) for ev, rank in zip(events, ranks)}
+    return events, distances, truncated

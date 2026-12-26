@@ -75,12 +75,14 @@ def _get_rotated_query() -> str:
     return query
 
 
+from ingestion.result import Batch
+
 async def _fetch_newsapi(query: str, max_results: int = 25) -> list[dict]:
     """Fetch from NewsAPI.org /v2/everything endpoint."""
     api_key = _get_newsapi_key()
     if not api_key:
         logger.debug("[NewsAPI] No NEWSAPI_KEY configured — skipping.")
-        return []
+        return Batch(status="disabled")
 
     url = "https://newsapi.org/v2/everything"
     params = {
@@ -95,7 +97,7 @@ async def _fetch_newsapi(query: str, max_results: int = 25) -> list[dict]:
         async with httpx.AsyncClient(timeout=15) as client:
             from ingestion.quota_manager import reserve
             if not await reserve("newsapi"):
-                return []
+                return Batch(status="rate_limited")
             resp = await client.get(url, params=params)
             resp.raise_for_status()
             data = resp.json()
@@ -122,11 +124,11 @@ async def _fetch_newsapi(query: str, max_results: int = 25) -> list[dict]:
             })
 
         logger.info("[NewsAPI] query='%s': %d articles", query, len(events))
-        return events
+        return Batch(events)
 
     except Exception as exc:
         logger.warning("[NewsAPI] Failed for query '%s': %s", query, type(exc).__name__)
-        return []
+        return Batch(status="rate_limited" if getattr(getattr(exc,"response",None),"status_code",None)==429 else "failed")
 
 
 async def _fetch_gnews(query: str, max_results: int = 10) -> list[dict]:
@@ -134,7 +136,7 @@ async def _fetch_gnews(query: str, max_results: int = 10) -> list[dict]:
     api_key = _get_gnews_key()
     if not api_key:
         logger.debug("[GNews] No GNEWS_KEY configured — skipping.")
-        return []
+        return Batch(status="disabled")
 
     url = "https://gnews.io/api/v4/search"
     params = {
@@ -148,7 +150,7 @@ async def _fetch_gnews(query: str, max_results: int = 10) -> list[dict]:
         async with httpx.AsyncClient(timeout=15) as client:
             from ingestion.quota_manager import reserve
             if not await reserve("gnews"):
-                return []
+                return Batch(status="rate_limited")
             resp = await client.get(url, params=params)
             resp.raise_for_status()
             data = resp.json()
@@ -175,11 +177,11 @@ async def _fetch_gnews(query: str, max_results: int = 10) -> list[dict]:
             })
 
         logger.info("[GNews] query='%s': %d articles", query, len(events))
-        return events
+        return Batch(events)
 
     except Exception as exc:
         logger.warning("[GNews] Failed for query '%s': %s", query, type(exc).__name__)
-        return []
+        return Batch(status="rate_limited" if getattr(getattr(exc,"response",None),"status_code",None)==429 else "failed")
 
 
 async def fetch_news_api_events(max_total: int = 100) -> list[dict]:
@@ -200,6 +202,7 @@ async def fetch_news_api_events(max_total: int = 100) -> list[dict]:
 
     # Log15: Use ONE rotated query per cycle instead of 3
     # This cuts API requests from 6/cycle (3 queries × 2 providers) to 2/cycle
+    states = []
     query = _get_rotated_query()
 
     # --- NewsAPI ---
@@ -207,6 +210,7 @@ async def fetch_news_api_events(max_total: int = 100) -> list[dict]:
         try:
             newsapi_events = await _fetch_newsapi(query, max_results=25)
             qm.record_request("newsapi", count=1)
+            states.append(newsapi_events.status)
             for ev in newsapi_events:
                 if ev["event_id"] not in seen_ids:
                     seen_ids.add(ev["event_id"])
@@ -215,6 +219,7 @@ async def fetch_news_api_events(max_total: int = 100) -> list[dict]:
             logger.warning("[NewsAPI] Fetch failed: %s", type(exc).__name__)
             qm.record_failure("newsapi")
     else:
+        states.append("rate_limited")
         qm.log_skip("newsapi")
 
     # --- GNews ---
@@ -222,6 +227,7 @@ async def fetch_news_api_events(max_total: int = 100) -> list[dict]:
         try:
             gnews_events = await _fetch_gnews(query, max_results=10)
             qm.record_request("gnews", count=1)
+            states.append(gnews_events.status)
             for ev in gnews_events:
                 if ev["event_id"] not in seen_ids:
                     seen_ids.add(ev["event_id"])
@@ -230,10 +236,13 @@ async def fetch_news_api_events(max_total: int = 100) -> list[dict]:
             logger.warning("[GNews] Fetch failed: %s", type(exc).__name__)
             qm.record_failure("gnews")
     else:
+        states.append("rate_limited")
         qm.log_skip("gnews")
 
     logger.info(
         "[NewsAPIs] Total: %d unique events (query='%s') | Quotas: %s",
         len(all_events), query, qm.status_summary(),
     )
-    return all_events[:max_total]
+    active = set(states) - {"disabled"}
+    status = "partial" if "ok" in active and len(active)>1 else "ok" if "ok" in active else "failed" if "failed" in active else "rate_limited" if active else "disabled"
+    return Batch(all_events[:max_total], status)
