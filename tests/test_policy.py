@@ -17,7 +17,7 @@ def test_boundaries(text, label):
 
 
 def test_policy_coverage():
-    labels = set(LABELS) | {k for k, _ in _KEYWORD_RULES} | {"unclassified"}
+    labels = set(LABELS) | {k for k, _ in _KEYWORD_RULES} | {"unclassified", "safe"}
     assert labels <= _LABEL_BASE_SEVERITY.keys() & _LABEL_MULTIPLIERS.keys()
     assert _LABEL_BASE_SEVERITY["sanctions"] == _LABEL_BASE_SEVERITY["sanction"]
 

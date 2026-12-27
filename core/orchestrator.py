@@ -187,7 +187,7 @@ async def analyze_route_real(
     )
 
     # ── 2. DB geo query ────────────────────────────────────────────────────
-    enriched_events, distances_km = await get_events_near_route(
+    enriched_events, distances_km, _ = await get_events_near_route(
         route=route_result.waypoints,
         collection=mongo_collection,
         radius_km=radius_km,
@@ -376,11 +376,12 @@ async def analyze_multi_mode(
 
         try:
             # Independent query — events are NOT shared across modes
-            enriched_events, distances_km = await get_events_near_route(
+            enriched_events, distances_km, _ = await get_events_near_route(
                 route=route_result.waypoints,
                 collection=mongo_collection,
                 radius_km=radius_km,
                 min_label_confidence=min_confidence,
+                mode=mode,
             )
 
             logger.info("[%s] %d events found", mode, len(enriched_events))
@@ -585,6 +586,8 @@ async def analyze_multi_mode_v5(
         if route_result is None:
             mode_results[mode] = {
                 "status": "UNKNOWN",
+                "truncated": False,
+                "degraded": True,
                 "alerts": 0,
                 "risk_score": None,
                 "safety_score": None,
@@ -605,17 +608,13 @@ async def analyze_multi_mode_v5(
             zone_risk = compute_zone_risk(zone_intersections)
 
             # Independent DB query
-            enriched_events, distances_km = await get_events_near_route(
+            enriched_events, distances_km, truncated = await get_events_near_route(
                 route=route_result.waypoints,
                 collection=mongo_collection,
                 radius_km=radius_km,
                 min_label_confidence=min_confidence,
+                mode=mode,
             )
-
-            # Filter out seed events (Log7: purge synthetic data)
-            enriched_events = [e for e in enriched_events if getattr(e, "source", "") != "seed"
-                               and mode in affected_modes(e.ml.label)]
-            distances_km = {e.event_id: distances_km[e.event_id] for e in enriched_events}
 
             logger.info("[%s] %d real events, %d zone intersections, zone_risk=%.2f",
                         mode, len(enriched_events), len(zone_intersections), zone_risk)
@@ -644,7 +643,7 @@ async def analyze_multi_mode_v5(
                 "degraded": not enriched_events or route_result.method == "estimated",
                 "geometry_method": route_result.method,
                 "model_version": VERSION, "measure": "rule-based index",
-                "truncated": len(distances_km) > len(enriched_events),
+                "truncated": truncated,
                 "factors": risk_output.explanation,
                 "radius_km": radius_km,
                 "min_confidence": min_confidence,
@@ -665,6 +664,8 @@ async def analyze_multi_mode_v5(
             logger.exception("[%s] analysis failed: %s", mode, exc)
             mode_results[mode] = {
                 "status": "ERROR",
+                "truncated": False,
+                "degraded": True,
                 "alerts": 0,
                 "risk_score": None,
                 "message": "Analysis unavailable",
@@ -792,6 +793,8 @@ async def analyze_single_mode_v5(
     if route_result is None:
         mode_result = {
             "status": "UNKNOWN",
+            "truncated": False,
+            "degraded": True,
             "alerts": 0,
             "risk_score": None,
             "safety_score": None,
@@ -815,18 +818,14 @@ async def analyze_single_mode_v5(
 
             # DB query
             db_start = _time.time()
-            enriched_events, distances_km = await get_events_near_route(
+            enriched_events, distances_km, truncated = await get_events_near_route(
                 route=route_result.waypoints,
                 collection=mongo_collection,
                 radius_km=radius_km,
                 min_label_confidence=min_confidence,
+                mode=mode,
             )
             timings["db_query_ms"] = round((_time.time() - db_start) * 1000, 1)
-
-            # Filter out seed events
-            enriched_events = [e for e in enriched_events if getattr(e, "source", "") != "seed"
-                               and mode in affected_modes(e.ml.label)]
-            distances_km = {e.event_id: distances_km[e.event_id] for e in enriched_events}
 
             logger.info("[%s] %d real events, %d zone intersections, zone_risk=%.2f",
                         mode, len(enriched_events), len(zone_intersections), zone_risk)
@@ -852,7 +851,7 @@ async def analyze_single_mode_v5(
                 "degraded": not enriched_events or route_result.method == "estimated",
                 "geometry_method": route_result.method,
                 "model_version": VERSION, "measure": "rule-based index",
-                "truncated": len(distances_km) > len(enriched_events),
+                "truncated": truncated,
                 "factors": risk_output.explanation,
                 "radius_km": radius_km,
                 "min_confidence": min_confidence,
@@ -873,6 +872,8 @@ async def analyze_single_mode_v5(
             logger.exception("[%s] analysis failed: %s", mode, exc)
             mode_result = {
                 "status": "ERROR",
+                "truncated": False,
+                "degraded": True,
                 "alerts": 0,
                 "risk_score": None,
                 "message": "Analysis unavailable",
