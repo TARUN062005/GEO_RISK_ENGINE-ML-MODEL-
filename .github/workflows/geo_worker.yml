@@ -5,6 +5,14 @@ on:
     # Run every 60 minutes (hourly) by default
     - cron: '0 * * * *'
   workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: ['off', 'shadow']
+        default: 'off'
+
+permissions:
+  contents: read
 
 concurrency:
   group: geo-ingestion
@@ -16,9 +24,20 @@ jobs:
     # Enforce strict 5-minute timeout for budget protection
     timeout-minutes: 5
 
+    env:
+      ML_MODE: 'off'
+      SHADOW_ML_ENABLED: 'false'
+      SHADOW_REQUEST: ${{ inputs.mode || vars.WORKER_ML_MODE || 'off' }}
     steps:
+      - name: Reserve time for ingestion
+        run: |
+          echo "SHADOW_DEADLINE=$(( $(date +%s) + 265 ))" >> "$GITHUB_ENV"
+          echo "SHADOW_DIR=$(mktemp -d)" >> "$GITHUB_ENV"
+
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
@@ -36,4 +55,46 @@ jobs:
           MONGO_URI: ${{ secrets.MONGO_URI }}
           NEWSAPI_KEY: ${{ secrets.NEWSAPI_KEY }}
           GNEWS_KEY: ${{ secrets.GNEWS_KEY }}
-        run: python -m ingestion.realtime_worker --once --interval 3600
+        run: |
+          umask 077
+          python -m ingestion.realtime_worker --once --interval 3600 > "$SHADOW_DIR/worker.log" 2>&1
+          grep -Ex 'Readback inserted=[0-9]+ unchanged=[0-9]+|Readback unavailable, ingestion preserved|(fetched|written|errors|clustered|enriched)=[0-9]+|duration=[0-9.]+s' "$SHADOW_DIR/worker.log" || true
+          grep -qx 'errors=0' "$SHADOW_DIR/worker.log"
+
+      - name: Download and verify private shadow bundle
+        if: env.SHADOW_REQUEST == 'shadow'
+        id: bundle
+        continue-on-error: true
+        env:
+          SHADOW_BUNDLE_READ: ${{ secrets.SHADOW_BUNDLE_READ }}
+        run: |
+          if [[ ! -s "$SHADOW_DIR/samples" ]]; then echo "No eligible samples"; exit 0; fi
+          left=$(( SHADOW_DEADLINE - $(date +%s) ))
+          if (( left < 45 )); then echo "Insufficient shadow time"; exit 0; fi
+          time timeout -k 2 "$left" python -m scripts.worker_shadow download
+          echo "ready=yes" >> "$GITHUB_OUTPUT"
+
+      - name: Install optional worker dependencies and compare labels
+        if: steps.bundle.outputs.ready == 'yes'
+        continue-on-error: true
+        env:
+          ML_MODE: shadow
+          HF_HUB_OFFLINE: '1'
+        run: |
+          left=$(( SHADOW_DEADLINE - $(date +%s) ))
+          (( left > 15 )) || exit 0
+          time timeout -k 2 "$left" python -m pip install --no-cache-dir -q onnxruntime==1.32.0 sentencepiece==0.2.3 transformers==5.7.0
+          left=$(( SHADOW_DEADLINE - $(date +%s) ))
+          (( left > 5 )) || exit 0
+          time timeout -k 2 "$left" python -m scripts.worker_shadow replay 2>/dev/null
+
+      - name: Remove private runner scratch files
+        if: always()
+        run: |
+          python - <<'PY'
+          import os, shutil
+          from pathlib import Path
+          d = Path(os.environ["SHADOW_DIR"]).resolve()
+          if d.parent == Path("/tmp") and d.name.startswith("tmp."):
+              shutil.rmtree(d)
+          PY

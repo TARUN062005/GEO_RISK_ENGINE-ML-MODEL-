@@ -1,0 +1,9 @@
+# Scheduled worker shadow drill
+
+Set the Actions repository variable WORKER_ML_MODE to shadow only after provisioning SHADOW_BUNDLE_READ with read-only Contents access to the private release repository. The manual workflow input overrides the variable for one run. To roll back set the variable to off, dispatch off and verify that both optional steps skip. Never use active. SHADOW_ML_ENABLED controls a separate legacy observer and stays false.
+
+The database writer runs with ML_MODE=off. After its upserts the worker reads back the new IDs and checks the stored keyword label and method. Zero inserts provides no persistence evidence. Individual write retries are excluded from the bulk-insert audit. Compare inserted, unchanged and written counts. A mismatch skips replay. On successful readback, up to 100 deduplicated candidate documents, including previously stored events, supply text and the current keyword label to the private runner scratch directory. A separate ML_MODE=shadow process has no Mongo credentials. It logs only aggregate timing, peak RSS, comparison and disagreement counts. The primary disagreement count compares the hybrid primary with the keyword primary.
+
+The private asset is the FP32 3282 checkpoint, modified only to exclude unused PyTorch weights from the transport manifest. Verify the pinned archive and manifest digests before inference and the inner file hashes on load. No cache or upload of model inputs. Shadow failures leave keyword writes intact. Check optional step outcomes and compared count separately from workflow success. The timeout budget starts at the first runner step, ending optional work at 265 seconds within the five-minute job.
+
+Observe scheduled executions for 24 hours from the first verified shadow run. Report schedule gaps, total writes, audited inserts, mismatches, comparison counts, failures, durations and peak RSS. Confirm a manual off run skips shadow, then restore shadow if healthy.
