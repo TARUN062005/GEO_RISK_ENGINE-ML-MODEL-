@@ -24,10 +24,12 @@ async def smoke(port, reader):
         collection = await client.smoke_portfolio.create_collection("events")
         await collection.create_index([("location","2dsphere")])
         card = {"version":"fixture", "files":{"model.onnx":"fixture"}}
+        prediction = dict.fromkeys(portfolio.RISK_LABELS | {"safe"}, .01)
+        prediction.update(cyber=.92, airspace=.87)
         with patch.dict(os.environ, ML_MODE="active", ML_BUNDLE="fixture",
                         ML_MANIFEST_SHA256="fixture", SHADOW_ML_ENABLED="false"), \
              patch.object(portfolio, "load_bundle", return_value=(card,None,None)), \
-             patch.object(portfolio, "predict", return_value=({"cyber":.92,"airspace":.87},
+             patch.object(portfolio, "predict", return_value=(prediction,
                                                                ["cyber","airspace"])):
             annotation = run_ml_inference_batch([("fixture","Fixture")])[0]
         assert annotation.labels == ["cyber","airspace"]

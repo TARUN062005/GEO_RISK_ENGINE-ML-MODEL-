@@ -32,7 +32,7 @@ def test_manifest_pin(tmp_path):
 
 def test_shadow_and_active(monkeypatch, bundle):
     monkeypatch.setattr(p, "load_bundle", lambda *args: bundle)
-    monkeypatch.setattr(p, "predict", lambda *args: ({"cyber": .9}, ["safe", "cyber"]))
+    monkeypatch.setattr(p, "predict", lambda *args: (dict.fromkeys(p.RISK_LABELS | {"safe"}, .9), ["safe", "cyber"]))
     original = _heuristic_classify("Port closure")
     monkeypatch.setenv("ML_MODE", "shadow")
     assert p.apply("Port closure", original) is original
@@ -56,3 +56,13 @@ def test_bounded_drain(monkeypatch):
     queue.get()
     queue.task_done()
     assert shadow.drain(0)
+
+
+@pytest.mark.parametrize("scores", [{}, {"cyber":float("nan")}])
+def test_partial_prediction_falls_back(scores, monkeypatch, bundle):
+    monkeypatch.setenv("ML_MODE", "active")
+    monkeypatch.setattr(p, "load_bundle", lambda *args: bundle)
+    monkeypatch.setattr(p, "predict", lambda *args: (scores, ["cyber"]))
+    original = _heuristic_classify("Port closure")
+    assert p.apply("Port closure", original) is original
+    assert p.status()["counts"] == {"fallback": 1}

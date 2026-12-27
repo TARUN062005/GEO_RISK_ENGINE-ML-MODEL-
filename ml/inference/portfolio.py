@@ -4,6 +4,7 @@ from functools import lru_cache
 import hashlib
 import json
 import logging
+import math
 import os
 from pathlib import Path
 from time import perf_counter
@@ -53,8 +54,10 @@ def load_bundle(root, pin, active):
         if not path.resolve().is_relative_to(directory) or digest(path) != card["files"][name]:
             raise ValueError("Artifact mismatch")
     labels = RISK_LABELS | {"safe"}
-    if (len(card["output_order"]) != 13 or set(card["output_order"]) != labels | {"relevance"}
+    if (card.get("max_length") != 96 or not isinstance(card.get("version"), str)
+            or not card["version"] or len(card["output_order"]) != 13 or set(card["output_order"]) != labels | {"relevance"}
             or any(not 0 < card["thresholds"][k] < 1 or not card["calibration"][k]
+                   or not all(math.isfinite(card["calibration"][k][c]) for c in ("a","b"))
                    for k in labels)):
         raise ValueError("Invalid label contract")
     import onnxruntime as ort
@@ -86,7 +89,7 @@ def apply(text, original):
     selected = mode()
     if selected == "off":
         return original
-    keyword = _heuristic_classify(text)
+    keyword = original if original.method == "heuristic" else _heuristic_classify(text)
     start = perf_counter()
     try:
         if selected not in {"shadow", "active"}:
@@ -94,6 +97,8 @@ def apply(text, original):
         bundle = load_bundle(os.environ["ML_BUNDLE"], os.environ["ML_MANIFEST_SHA256"],
                              selected == "active")
         scores, raw = predict(bundle, text)
+        if any(scores.get(k) is None or not 0 <= scores[k] <= 1 for k in RISK_LABELS | {"safe"}):
+            raise ValueError("Incomplete prediction")
         candidate = combine(text, keyword, raw, scores, bundle[0])
         _counts[selected] += 1
         LOG.info("portfolio mode=%s keyword=%s labels=%s version=%s latency_ms=%.2f",

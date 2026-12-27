@@ -2,7 +2,8 @@
 import json
 import time
 
-from ml.inference.portfolio import SOURCE, digest, load_bundle, predict
+from ml.inference.portfolio import SOURCE, digest, load_bundle, predict, combine
+from ml.classifier_heuristic import _heuristic_classify
 from scripts.release_eval import ROOT, rows
 
 
@@ -39,12 +40,19 @@ def main():
     timings = []
     proc = psutil.Process()
     peak = 0
+    hits = military = unsafe = 0
     for row in rows("qualification-205/dev"):
         start = time.perf_counter()
-        predict(bundle, row["headline"])
+        text = row["headline"]
+        scores, raw = predict(bundle, text)
+        result = combine(text, _heuristic_classify(text), raw, scores, card)
+        hits += int(bool(set(result.labels) & set(row["labels"])))
+        military += int("military" in result.labels)
+        unsafe += int("safe" in result.labels or result.label == "safe")
         timings.append(time.perf_counter()-start)
         info = proc.memory_info()
         peak = max(peak, getattr(info, "peak_wset", info.rss))
+    print("hits", hits, "military", military, "unsafe", unsafe)
     print("batch", len(timings), sum(timings), "p50/p95 ms", np.percentile(timings,[50,95])*1000,
           "peak MiB", peak / 2**20)
 

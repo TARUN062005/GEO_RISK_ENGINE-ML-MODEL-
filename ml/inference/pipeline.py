@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 
 from ml.classifier import classify_event, classify_batch
 from ml.inference.shadow import observe
-from ml.inference.portfolio import apply as portfolio_apply
+from ml.inference.portfolio import apply as portfolio_apply, mode as portfolio_mode
 from ml.ner import extract_locations
 from ml.scoring import (
     score_intensity,
@@ -52,7 +52,8 @@ def run_ml_inference(
     try:
         # ── A. Event Classification ──────────────────────────────────────
         classification = classify_event(text)
-        observe(text, classification, source_url, publisher)
+        if portfolio_mode() == "off":
+            observe(text, classification, source_url, publisher)
         classification = portfolio_apply(text, classification)
         logger.debug("[%s] label=%s conf=%.3f method=%s",
                      event_id, classification.label,
@@ -147,7 +148,8 @@ def run_ml_inference_batch(
     for i, (event_id, text) in enumerate(items):
         try:
             cls = classifications[i]
-            observe(text, cls, *metadata(i))
+            if portfolio_mode() == "off":
+                observe(text, cls, *metadata(i))
             cls = portfolio_apply(text, cls)
             ner_result = extract_locations(text)
 
