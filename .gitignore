@@ -40,3 +40,8 @@ redis_data/
 *.safetensors
 /reports/experimental-ai/exported_artifacts*/
 /reports/experimental-ai/exported_artifacts*.zip
+
+# Local experiment bundles and cached predictions
+*.zip
+*.npy
+/reports/experimental-ai/experimental-ai-lock.json

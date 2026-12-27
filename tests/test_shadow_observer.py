@@ -200,7 +200,7 @@ def test_coverage_distinguishes_safe_risk_and_abstention():
     scores = {"safe": .8, "military": .1}
     thresholds = {"safe": .3, "military": .05}
     assert shadow.coverage("Annual book fair opens", ["safe"], scores, thresholds) == (
-        "supported", True)
+        "insufficient_coverage", False)
     assert shadow.coverage("No evidence", [], scores, thresholds) == (
         "insufficient_coverage", False)
     assert shadow.coverage("Joint drills", ["military"], scores, thresholds) == (
@@ -209,9 +209,9 @@ def test_coverage_distinguishes_safe_risk_and_abstention():
         "unsupported_risk_signal", False)
 
 
-def test_coverage_uses_available_calibration():
+def test_calibration_alone_is_insufficient():
     assert shadow.coverage("NOTAM", ["safe"], {"airspace": .01, "safe": .9},
-                           {"airspace": .5, "safe": .3}) == ("supported", True)
+                           {"airspace": .5, "safe": .3}) == ("insufficient_coverage", False)
 
 
 @pytest.mark.parametrize("source", [
@@ -242,6 +242,44 @@ def test_cueless_transport_advisory_veto(source, expected):
 @pytest.mark.parametrize("source", [None, "https://example.org/cisa.gov",
                                     "ncsc.gov.uk.example.org", "notcisa.gov",
                                     "easa.europa.eu.example.org", "notpancanal.com"])
-def test_non_advisory_safe(source):
+def test_uncertified_non_advisory_abstains(source):
     assert shadow.coverage("Annual book fair opens", ["safe"], {"safe": .9},
-                           {"safe": .3}, shadow.advisory_domain(source)) == ("supported", True)
+                           {"safe": .3}, shadow.advisory_domain(source)) == ("insufficient_coverage", False)
+
+
+@pytest.mark.parametrize("text", ["Operator update", "NOTAM", "Vulnerability advisory"])
+def test_calibrated_rare_heads_do_not_authorize_safe(text):
+    # Same decision boundary as the staged proposal, without loading private data.
+    thresholds = dict.fromkeys(shadow.RISK_LABELS, .5)
+    thresholds["safe"] = .3
+    scores = dict.fromkeys(shadow.RISK_LABELS, .01)
+    scores["safe"] = .9
+    assert shadow.coverage(text, ["safe"], scores, thresholds) == (
+        "insufficient_coverage", False)
+
+
+def test_safe_requires_complete_verified_recall_and_current_calibration(monkeypatch):
+    thresholds = dict.fromkeys(shadow.RISK_LABELS, .5)
+    thresholds["safe"] = .3
+    scores = dict.fromkeys(shadow.RISK_LABELS, .01)
+    scores["safe"] = .9
+    audit = dict.fromkeys(thresholds, (18, 20))
+    key = ("model-hash", "card-hash")
+    monkeypatch.setitem(shadow.VERIFIED_RECALL, key, audit)
+    def allowed():
+        return shadow.coverage("Book fair", ["safe"], scores, thresholds,
+                               artifact=key)[1]
+    assert allowed()
+    for bad in [None, (17, 20), (1, 1), (21, 20), (0, 0)]:
+        audit["shipping"] = bad
+        assert not allowed()
+    audit["shipping"] = (20, 20)
+    scores["shipping"] = None
+    assert not allowed()
+    scores["shipping"] = .5
+    assert not allowed()
+    scores["shipping"] = .01
+    thresholds["shipping"] = None
+    assert not allowed()
+    assert shadow.coverage("Boarding", ["piracy"], scores, thresholds) == (
+        "supported", False)
