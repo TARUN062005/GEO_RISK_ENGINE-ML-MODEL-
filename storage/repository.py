@@ -192,7 +192,8 @@ async def get_events_near_route(
         if (doc.get("source") == "seed" or doc.get("seeded") or
                 annotation.get("classification_method") == "seed" or
                 label in {"safe", "unknown", "unclassified"} or
-                (mode is not None and mode not in affected_modes(label))):
+                (mode is not None and not any(mode in affected_modes(k)
+                                          for k in (annotation.get('labels') or [label])))):
             return
         ev = from_mongo_doc(doc)
         score = ev.ml.intensity_score

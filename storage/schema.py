@@ -38,6 +38,8 @@ class MLAnnotation(BaseModel):
     # A. Event Classification (ml/inference/classifier.py)
     label: str                          # taxonomy label or unclassified
     label_confidence: float             # [0, 1]
+    labels: list[str] | None = None
+    label_source: str | None = None
     label_scores: dict[str, float]      # full per-label score dict
     classification_method: str          # heuristic | error | versioned model
     model_version: Optional[str] = None

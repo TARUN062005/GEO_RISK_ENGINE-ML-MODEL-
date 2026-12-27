@@ -483,7 +483,9 @@ def _build_evidence_payload(
         evidence.append({
             "event_id": ev.event_id,
             "provider": ev.source,
-            "affected_modes": affected_modes(ev.ml.label),
+            "affected_modes": list(dict.fromkeys(
+                mode for label in (getattr(ev.ml, "labels", None) or [ev.ml.label])
+                for mode in affected_modes(label))),
             "verification_status": "corroborated" if len(set(publishers)) > 1 else "unverified",
             "severity_basis": "estimated intensity",
             "time_basis": "first_seen" if ev.source == "gdelt" else "published",
@@ -898,6 +900,9 @@ async def analyze_single_mode_v5(
 
 
 def _provenance(ml):
-    return {field: getattr(ml, field, None) for field in (
+    result = {field: getattr(ml, field, None) for field in (
         "classification_method", "model_version", "artifact_hash",
         "intensity_method", "intensity_version", "intensity_hash")}
+    if getattr(ml, "label_source", None):
+        result.update(labels=ml.labels, label_source=ml.label_source, scores=ml.label_scores)
+    return result

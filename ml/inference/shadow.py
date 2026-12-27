@@ -238,6 +238,19 @@ def _consume(model):
              model=MODELS.get(model))
 
 
+def drain(timeout=30):
+    """Wait for queued predictions before a one-shot worker exits."""
+    from time import sleep
+    until = perf_counter() + timeout
+    while _queue.unfinished_tasks:
+        if _failed or perf_counter() >= until:
+            emit(logging.WARNING, warning="incomplete shadow drain",
+                 pending=_queue.unfinished_tasks)
+            return False
+        sleep(.02)
+    return True
+
+
 def observe(text, result, source_url=None, publisher=None):
     global _worker
     if os.getenv("SHADOW_ML_ENABLED", "false").strip().lower() != "true" or _failed:

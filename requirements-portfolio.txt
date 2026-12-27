@@ -1,0 +1,10 @@
+# Worker only. No transformer runtime in the API image.
+numpy==2.4.4
+scipy==1.17.1
+scikit-learn==1.8.0
+onnxruntime==1.32.0
+sentencepiece==0.2.3
+transformers==5.7.0
+torch==2.11.0
+onnx==1.24.0
+psutil==7.2.2
