@@ -430,6 +430,7 @@ async def ingest_cycle(mongo_collection) -> dict:
         stats["sources"] = {}
         raw_events = await _fetch_all_sources(failures=failures, outcomes=stats["sources"])
         stats["errors"] += len(failures)
+        stats["source_errors"] = len(failures)
     raw_events = [ev for ev in raw_events if _is_valid_raw_event(ev)]
     stats["fetched"] = len(raw_events)
     for ev in raw_events:
@@ -703,6 +704,7 @@ async def run_continuous(
             duration_seconds = time.time() - start_time
             # Print standard cycle complete summary required for GitHub Actions and logging
             print("\nCycle complete:")
+            print(f"source_errors={stats.get('source_errors', 0)}")
             print(f"fetched={stats.get('fetched', 0)}")
             print(f"enriched={stats.get('enriched', 0)}")
             print(f"clustered={stats.get('clustered_to', 0)}")
