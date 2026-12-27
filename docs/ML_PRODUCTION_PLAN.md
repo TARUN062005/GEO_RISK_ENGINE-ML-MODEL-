@@ -1,0 +1,17 @@
+# Mode B ? production readiness
+
+- [x] Branch ml/production from b250d75. Python baseline via python -m pytest -q passed 219 tests.
+- [ ] Replay both development scores and audit splits.
+- [ ] Train CPU comparator and qualify serving.
+- [ ] Freeze an independent event/time-separated exam. Open once only after candidate lock.
+- [ ] Pass CI, off deployment, 24h shadow, activation, rollback drill and another 24h observation.
+
+## Frozen contract before experiments
+
+AI-generated labels, not human-verified. No human certification. Require 1,500 reviewed records and 50 per class, plus 50 new final positives per class. Score 12 one-vs-rest F1s equally, including zero for absent classes. Require macro F1 >= .70, every recall >= .40 and mean per-class squared probability error strictly below constant calibration prevalence on identical labelled rows. Unknown labels masked. Risk union suppresses safe. Score internal safe predictions offline only. Abstentions count as misses on positives. Never assert safe externally. No macro or per-class F1 regression against keywords or frozen contextual hybrid on the same exam. Fit thresholds only on calibration. Require zero affirmative safety errors, 7/7 cyber and zero military errors on rare controls. No intensity training.
+
+Worker budget under 300s including setup, cold model load and full batch, peak RSS under 2 GiB, p95 under 300ms per item. Keep model out of API. Private storage proposal is owner-controlled local backup plus private versioned remote object storage with pinned digest before CI inference.
+
+## Evidence
+
+Context directory absent. Render Geo 77342fc and RouteGaurdian 4bb178f live, separate worker suspended update_failed. Hourly geo_worker.yml invokes realtime_worker --once. Default shadow ONNX a159ffd9 differs from locked 5b827bf0. Do not substitute it.
