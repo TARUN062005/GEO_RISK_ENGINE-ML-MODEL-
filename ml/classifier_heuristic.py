@@ -98,6 +98,7 @@ _KEYWORD_RULES: list[tuple[str, list[tuple[str, float]]]] = [
         ("houthi", 1.0), ("ship attack", 1.1),
     ]),
     ("cyber", [
+        ("spyware", 1.1),
         ("cyber attack", 1.3), ("cyberattack", 1.3), ("hacking", 1.0),
         ("data breach", 0.9), ("ransomware", 1.1), ("malware", 1.0),
         ("cyber warfare", 1.2), ("ddos", 1.0), ("cyber espionage", 1.2),
@@ -208,6 +209,23 @@ def _pattern(phrase):
 
 _COMPILED_RULES = [(label, [(_pattern(kw), weight) for kw, weight in keywords])
                    for label, keywords in _KEYWORD_RULES]
+
+
+# Require an attack action and a relevant target, not a product name alone.
+_CYBER_CONTEXT = (
+    r"exploit(?:ation of|ing|ed|s)? (?:an? |the )?(?:\w+ ){0,2}vulnerabilit(?:y|ies)",
+    r"vulnerabilit(?:y|ies) (?:exploitation|(?:\w+ ){0,3}exploited)",
+    r"target(?:s|ed|ing)? (?:of )?(?:[\w-]+ ){0,3}(?:firewalls?|vpn gateways?)",
+    r"(?:firewalls?|vpn gateways?) (?:\w+ ){0,2}targeted",
+    r"(?:malicious actors?|state-(?:linked|backed|sponsored)|[\w]+-linked actors?)"
+    r".{0,120}?\b(?:target(?:ing|ed)?|steal(?:ing)?|stole|theft of|exfiltrat(?:ing|ed))"
+    r" (?:sensitive |personal |confidential )?data",
+)
+for label, patterns in _COMPILED_RULES:
+    if label == "cyber":
+        patterns.extend((re.compile(r"\b" + expr + r"\b", re.IGNORECASE), 1.1)
+                        for expr in _CYBER_CONTEXT)
+        break
 
 
 # ---------------------------------------------------------------------------

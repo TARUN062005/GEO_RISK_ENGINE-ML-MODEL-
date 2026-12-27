@@ -339,7 +339,8 @@ def _enrich_event_realtime(ev_dict: dict) -> Optional[EnrichedEvent]:
     )
 
     # Step 2: ML inference
-    ml_annotation = run_ml_inference(event_id=event_id, text=text)
+    ml_annotation = run_ml_inference(event_id=event_id, text=text,
+                                     source_url=ev_dict.get("source_url"), publisher=ev_dict.get("publisher"))
 
     # Step 2b (Log8): Post-ML relevance check — reject high-confidence "safe" articles
     if ml_annotation.label == "safe" or not is_ml_relevant(ml_annotation.label, ml_annotation.label_confidence):
@@ -443,7 +444,8 @@ async def ingest_cycle(mongo_collection) -> dict:
         for ev in relevant_events
     ]
     t_ml = _time.time()
-    ml_results = await asyncio.to_thread(run_ml_inference_batch, ml_items)
+    sources = [(ev.get("source_url"), ev.get("publisher")) for ev in relevant_events]
+    ml_results = await asyncio.to_thread(run_ml_inference_batch, ml_items, sources)
     from collections import Counter
     stats["prediction_counts"] = dict(Counter(r.label for r in ml_results))
     stats["method_counts"] = dict(Counter(r.classification_method for r in ml_results))

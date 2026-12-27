@@ -35,3 +35,8 @@ redis_data/
 
 /data/candidate*/
 /data/audits/
+
+*.onnx
+*.safetensors
+/reports/experimental-ai/exported_artifacts*/
+/reports/experimental-ai/exported_artifacts*.zip

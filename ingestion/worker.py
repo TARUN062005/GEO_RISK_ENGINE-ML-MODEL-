@@ -74,6 +74,7 @@ def _enrich_event(raw: "RawEvent") -> "EnrichedEvent | None":
     ml_annotation = run_ml_inference(
         event_id=raw.event_id,
         text=raw.text,
+        source_url=getattr(raw, "source_url", None), publisher=getattr(raw, "publisher", None),
     )
 
     # Step 2: Resolve geo coordinates

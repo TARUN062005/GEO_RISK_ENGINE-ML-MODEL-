@@ -4,12 +4,7 @@ ml/inference/pipeline.py
 ML Inference Pipeline — Ingestion Layer (Log2, upgraded Log11, optimized Log16)
 
 Log11: Added run_ml_inference_batch() for batch processing.
-Log16: All classification now uses lightweight keyword heuristics.
-  - No transformer models loaded — zero GPU/CUDA dependencies
-  - Batch classifier: iterates heuristic rules (fast, no forward pass)
-  - NER: spaCy en_core_web_sm only (~15MB)
-  - Memory: <50MB total for entire ML pipeline
-  - Net effect: fits within Render Free Tier 512MB RAM
+Optional shadow comparisons run separately and never feed annotations.
 
 The API NEVER imports this module.
 """
@@ -20,6 +15,7 @@ import logging
 from datetime import datetime, timezone
 
 from ml.classifier import classify_event, classify_batch
+from ml.inference.shadow import observe
 from ml.ner import extract_locations
 from ml.scoring import (
     score_intensity,
@@ -34,6 +30,7 @@ logger = logging.getLogger(__name__)
 def run_ml_inference(
     event_id: str,
     text: str,
+    source_url=None, publisher=None,
 ) -> MLAnnotation:
     """
     Execute the full ML inference chain for a single raw news text.
@@ -54,6 +51,7 @@ def run_ml_inference(
     try:
         # ── A. Event Classification ──────────────────────────────────────
         classification = classify_event(text)
+        observe(text, classification, source_url, publisher)
         logger.debug("[%s] label=%s conf=%.3f method=%s",
                      event_id, classification.label,
                      classification.confidence, classification.method)
@@ -110,6 +108,7 @@ def run_ml_inference(
 
 def run_ml_inference_batch(
     items: list[tuple[str, str]],
+    sources=None,
 ) -> list[MLAnnotation]:
     """
     Log11: Batch ML inference for multiple events.
@@ -126,7 +125,9 @@ def run_ml_inference_batch(
     if not items:
         return []
 
-    event_ids = [eid for eid, _ in items]
+    def metadata(i):
+        return sources[i] if sources and i < len(sources) else (None, None)
+
     texts = [txt for _, txt in items]
 
     # ── A. Batch classification (one forward pass) ────────────────────
@@ -134,7 +135,7 @@ def run_ml_inference_batch(
         classifications = classify_batch(texts)
     except Exception as exc:
         logger.warning("Batch classify failed: %s — falling back to sequential", exc)
-        return [run_ml_inference(eid, text) for eid, text in items]
+        return [run_ml_inference(eid, text, *metadata(i)) for i, (eid, text) in enumerate(items)]
 
     logger.info("[Batch ML] Classified %d events in one pass.", len(texts))
 
@@ -143,6 +144,7 @@ def run_ml_inference_batch(
     for i, (event_id, text) in enumerate(items):
         try:
             cls = classifications[i]
+            observe(text, cls, *metadata(i))
             ner_result = extract_locations(text)
 
             kw_hits = count_high_severity_keywords(text)
