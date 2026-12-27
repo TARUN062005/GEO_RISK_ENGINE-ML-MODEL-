@@ -58,8 +58,15 @@ jobs:
         run: |
           umask 077
           python -m ingestion.realtime_worker --once --interval 3600 > "$SHADOW_DIR/worker.log" 2>&1
-          grep -Ex 'Readback inserted=[0-9]+ unchanged=[0-9]+|Readback unavailable, ingestion preserved|(fetched|written|errors|clustered|enriched)=[0-9]+|duration=[0-9.]+s' "$SHADOW_DIR/worker.log" || true
-          grep -qx 'errors=0' "$SHADOW_DIR/worker.log"
+          grep -Ex 'Readback inserted=[0-9]+ unchanged=[0-9]+|Readback unavailable, ingestion preserved|(fetched|written|errors|source_errors|clustered|enriched)=[0-9]+|duration=[0-9.]+s' "$SHADOW_DIR/worker.log" || true
+          # Preserve fatal cycle and write failures while allowing partial provider outages.
+          errors=$(sed -n 's/^errors=\([0-9]*\)$/\1/p' "$SHADOW_DIR/worker.log")
+          sources=$(sed -n 's/^source_errors=\([0-9]*\)$/\1/p' "$SHADOW_DIR/worker.log")
+          [[ -n "$errors" && "$errors" == "$sources" ]] || exit 1
+          if (( sources > 0 )); then
+            echo "::warning::Partial upstream failure. Check ingestion source status."
+            grep -Eq '^fetched=[1-9][0-9]*$' "$SHADOW_DIR/worker.log"
+          fi
 
       - name: Download and verify private shadow bundle
         if: env.SHADOW_REQUEST == 'shadow'
