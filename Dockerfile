@@ -33,11 +33,8 @@ COPY requirements.txt constraints.txt .
 RUN python -m pip install --upgrade pip \
     && pip install --no-cache-dir --prefix=/install -r requirements.txt
 
-# Log17: Install spaCy model as a proper pip package (not just `spacy download`)
-# This ensures `import en_core_web_sm` works reliably in the runtime stage,
-# even without spacy's model registry / symlinks.
-RUN pip install --no-cache-dir --prefix=/install \
-    https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.7.1/en_core_web_sm-3.7.1-py3-none-any.whl
+# requirements.txt pins the spaCy wheel.
+
 
 
 # ── Stage 2: Runtime ─────────────────────────────────────────────────────────

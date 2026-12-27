@@ -1,7 +1,9 @@
 name: ML reference tests
 on:
   push:
-    branches: [ml/dev-parity-check]
+    branches: [main, ml/dev-parity-check, ml/production]
+  pull_request:
+    branches: [main]
 permissions:
   contents: read
 jobs:

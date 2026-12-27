@@ -15,3 +15,8 @@ Worker budget under 300s including setup, cold model load and full batch, peak R
 ## Evidence
 
 Context directory absent. Render Geo 77342fc and RouteGaurdian 4bb178f live, separate worker suspended update_failed. Hourly geo_worker.yml invokes realtime_worker --once. Default shadow ONNX a159ffd9 differs from locked 5b827bf0. Do not substitute it.
+
+## Replay and backup
+
+989 files copied and SHA-256 checked outside Git in ../private-ml-backup-b250d75. Protected exam excluded. Both /health endpoints returned HTTP 200. RouteGuardian /api/health returned 404. Scheduled Actions worker succeeded at a05a431. Both lock inputs and rules verified before edits.
+python -m scripts.release_eval reproduced 65.4767% and 88 Shipping FP. Extending disruption filtering to model hits yields 67.3837%, 29 FP and 76/100. Linear hybrid 64.7268%. Development-informed rules are optimistic. Next verify fallback and split integrity.
