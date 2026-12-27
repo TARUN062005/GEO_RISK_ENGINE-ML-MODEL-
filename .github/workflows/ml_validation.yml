@@ -1,0 +1,31 @@
+name: ML diagnostics (no production training)
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install diagnostic dependencies
+        run: python -m pip install scikit-learn==1.8.0 joblib
+      - name: Fetch pinned public CSV and verify before fitting
+        run: |
+          python -c 'from scripts.validate_disaster_tweets import URL; from urllib.request import urlretrieve; urlretrieve(URL, "tweets.csv")'
+          python -m scripts.validate_disaster_tweets tweets.csv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tweet-diagnostic-metrics
+          path: data/external_datasets/benchmark.json
+          if-no-files-found: error
+          retention-days: 14

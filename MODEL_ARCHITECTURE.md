@@ -4292,3 +4292,19 @@ duration=144.20s
 
 ---
 <!-- END OF LOG19 — DO NOT REMOVE THIS LINE -->
+
+## Log20 — Human review gate and isolated external validation
+
+2026-12-26. Production classification remains heuristic and intensity remains rule-based without a qualified artifact. The worker writes schema 6 with nullable provenance. Inference errors produce unclassified annotations and never safe labels. The obsolete ungated intensity writer was removed.
+
+The GDELT Events/GKG/DOC join produces pending suggestions only. Local or MongoDB reviewers record explicit labels, binary intensity, timestamp and reviewer identity. The corpus check requires 1,500 distinct human decisions and at least 50 per class. No production artifact was promoted. The independent calibrated TF-IDF binary tweet diagnostic has no runtime loader. See docs/REVIEW_PROTOCOL.md and ml/artifacts/model_card.json for provenance and validation results.
+
+
+## Log21 — Gated production training and monitoring
+
+The training candidate uses word and character TF-IDF, calibrated logistic regression, a stratified holdout and out-of-fold intensity features. A verified release is required at runtime. Until then the worker reports heuristic classification and rule-based intensity. Distribution and method counts come from the worker cycle. Offline GDELT suggestion agreement cannot qualify a release. See docs/REVIEW_PROTOCOL.md for the review and audit procedures.
+
+
+## Log22 — Automated weak supervision
+
+Automated labels replace manual review for the experiment only. Targets are the least frequent suggested class per headline and a binary GDELT intensity proxy. A seeded 80/20 stratified split measures proxy agreement. Training-set classifier scores are used in the experimental intensity features, which may bias its fit. The final holdout is separate from fitting. Historical diagnostic runs used this same split, so it is not an independent external validation set. The production loader rejects experimental cards.

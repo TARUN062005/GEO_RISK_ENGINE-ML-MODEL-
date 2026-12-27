@@ -16,7 +16,7 @@ Index: 2dsphere on location.coordinates
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any, Optional, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -36,10 +36,14 @@ class MLAnnotation(BaseModel):
     The API layer reads these; it NEVER recomputes them.
     """
     # A. Event Classification (ml/inference/classifier.py)
-    label: str                          # conflict | protest | sanction | disaster | terrorism | safe
+    label: str                          # taxonomy label or unclassified
     label_confidence: float             # [0, 1]
     label_scores: dict[str, float]      # full per-label score dict
-    classification_method: str          # "zero_shot" | "heuristic"
+    classification_method: str          # heuristic | error | versioned model
+    model_version: Optional[str] = None
+    artifact_hash: Optional[str] = None
+    intensity_version: Optional[str] = None
+    intensity_hash: Optional[str] = None
 
     # B. NER (ml/inference/ner.py)
     location_names: list[str]           # ["Kyiv", "Ukraine", ...]
@@ -103,7 +107,12 @@ class EnrichedEvent(BaseModel):
 
     # Ingestion bookkeeping
     ingested_at: datetime
-    schema_version: str = "2"          # "2" for legacy, "5" for Log5 events
+    schema_version: str = "6"
+    reviewed_label: Optional[str] = None
+    reviewed_intensity: Optional[Literal[0, 1]] = None
+    reviewed_by: Optional[str] = None
+    reviewed_at: Optional[datetime] = None
+    review_source: Optional[str] = None
 
 
 # ---------------------------------------------------------------------------
@@ -121,4 +130,5 @@ def from_mongo_doc(doc: dict[str, Any]) -> EnrichedEvent:
     """Deserialize MongoDB document back to EnrichedEvent."""
     doc = dict(doc)
     doc["event_id"] = str(doc.pop("_id"))
+    doc.setdefault("schema_version", "2")
     return EnrichedEvent(**doc)

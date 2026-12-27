@@ -4,12 +4,7 @@ ml/inference/pipeline.py
 ML Inference Pipeline — Ingestion Layer (Log2, upgraded Log11, optimized Log16)
 
 Log11: Added run_ml_inference_batch() for batch processing.
-Log16: All classification now uses lightweight keyword heuristics.
-  - No transformer models loaded — zero GPU/CUDA dependencies
-  - Batch classifier: iterates heuristic rules (fast, no forward pass)
-  - NER: spaCy en_core_web_sm only (~15MB)
-  - Memory: <50MB total for entire ML pipeline
-  - Net effect: fits within Render Free Tier 512MB RAM
+Optional shadow comparisons run separately and never feed annotations.
 
 The API NEVER imports this module.
 """
@@ -20,6 +15,7 @@ import logging
 from datetime import datetime, timezone
 
 from ml.classifier import classify_event, classify_batch
+from ml.inference.shadow import observe
 from ml.ner import extract_locations
 from ml.scoring import (
     score_intensity,
@@ -34,6 +30,7 @@ logger = logging.getLogger(__name__)
 def run_ml_inference(
     event_id: str,
     text: str,
+    source_url=None, publisher=None,
 ) -> MLAnnotation:
     """
     Execute the full ML inference chain for a single raw news text.
@@ -49,11 +46,12 @@ def run_ml_inference(
         MLAnnotation — all pre-computed ML fields, ready for storage.
 
     Raises:
-        Never. All errors are caught internally; falls back to safe defaults.
+        Never. All errors are caught internally; falls back to unclassified results.
     """
     try:
         # ── A. Event Classification ──────────────────────────────────────
         classification = classify_event(text)
+        observe(text, classification, source_url, publisher)
         logger.debug("[%s] label=%s conf=%.3f method=%s",
                      event_id, classification.label,
                      classification.confidence, classification.method)
@@ -80,6 +78,8 @@ def run_ml_inference(
             label_confidence=classification.confidence,
             label_scores=classification.scores,
             classification_method=classification.method,
+            model_version=classification.model_version, artifact_hash=classification.artifact_hash,
+            intensity_version=intensity.model_version, intensity_hash=intensity.artifact_hash,
             location_names=ner_result.unique_locations,
             ner_method=ner_result.method,
             intensity_score=intensity.score,
@@ -88,9 +88,9 @@ def run_ml_inference(
         )
 
     except Exception as exc:
-        logger.exception("[%s] ML inference failed: %s — using safe defaults", event_id, exc)
+        logger.exception("[%s] ML inference failed: %s — using unclassified results", event_id, exc)
         return MLAnnotation(
-            label="safe",
+            label="unclassified",
             label_confidence=0.0,
             label_scores={},
             classification_method="error",
@@ -98,7 +98,7 @@ def run_ml_inference(
             ner_method="error",
             intensity_score=0.0,
             intensity_method="error",
-            intensity_explanation={"error": str(exc)},
+            intensity_explanation={},
         )
 
 
@@ -108,6 +108,7 @@ def run_ml_inference(
 
 def run_ml_inference_batch(
     items: list[tuple[str, str]],
+    sources=None,
 ) -> list[MLAnnotation]:
     """
     Log11: Batch ML inference for multiple events.
@@ -124,7 +125,9 @@ def run_ml_inference_batch(
     if not items:
         return []
 
-    event_ids = [eid for eid, _ in items]
+    def metadata(i):
+        return sources[i] if sources and i < len(sources) else (None, None)
+
     texts = [txt for _, txt in items]
 
     # ── A. Batch classification (one forward pass) ────────────────────
@@ -132,7 +135,7 @@ def run_ml_inference_batch(
         classifications = classify_batch(texts)
     except Exception as exc:
         logger.warning("Batch classify failed: %s — falling back to sequential", exc)
-        classifications = [classify_event(t) for t in texts]
+        return [run_ml_inference(eid, text, *metadata(i)) for i, (eid, text) in enumerate(items)]
 
     logger.info("[Batch ML] Classified %d events in one pass.", len(texts))
 
@@ -141,6 +144,7 @@ def run_ml_inference_batch(
     for i, (event_id, text) in enumerate(items):
         try:
             cls = classifications[i]
+            observe(text, cls, *metadata(i))
             ner_result = extract_locations(text)
 
             kw_hits = count_high_severity_keywords(text)
@@ -157,6 +161,8 @@ def run_ml_inference_batch(
                 label_confidence=cls.confidence,
                 label_scores=cls.scores,
                 classification_method=cls.method,
+                model_version=cls.model_version, artifact_hash=cls.artifact_hash,
+                intensity_version=intensity.model_version, intensity_hash=intensity.artifact_hash,
                 location_names=ner_result.unique_locations,
                 ner_method=ner_result.method,
                 intensity_score=intensity.score,
@@ -167,7 +173,7 @@ def run_ml_inference_batch(
         except Exception as exc:
             logger.warning("[%s] Batch item ML failed: %s", event_id, exc)
             results.append(MLAnnotation(
-                label="safe",
+                label="unclassified",
                 label_confidence=0.0,
                 label_scores={},
                 classification_method="error",
@@ -175,7 +181,7 @@ def run_ml_inference_batch(
                 ner_method="error",
                 intensity_score=0.0,
                 intensity_method="error",
-                intensity_explanation={"error": str(exc)},
+                intensity_explanation={},
             ))
 
     return results

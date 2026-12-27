@@ -251,7 +251,9 @@ async def recent_incidents():
          "ml.classification_method": {"$ne": "seed"}, "ml.label": {"$ne": "safe"}},
         {k: 1 for k in ("representative_headline", "raw_text", "source_url", "publisher",
                          "published_at", "ingested_at", "location.coordinates",
-                         "ml.label", "ml.label_confidence", "ml.intensity_score")}
+                         "ml.label", "ml.label_confidence", "ml.intensity_score",
+                         "ml.classification_method", "ml.model_version", "ml.artifact_hash",
+                         "ml.intensity_method", "ml.intensity_version", "ml.intensity_hash")}
     ).sort("published_at", -1).limit(80)
     events = []
     async for row in cursor:
@@ -263,6 +265,8 @@ async def recent_incidents():
         events.append({
             "event_id": str(row["_id"]), "location": [point[1], point[0]],
             "headline": (row.get("representative_headline") or row.get("raw_text") or "")[:240],
+            **{k: ml.get(k) for k in ("classification_method", "model_version", "artifact_hash",
+                                      "intensity_method", "intensity_version", "intensity_hash")},
             "label": ml["label"], "confidence": ml.get("label_confidence"),
             "intensity": ml.get("intensity_score"), "published_at": row["published_at"],
             "ingested_at": row.get("ingested_at"), "publisher": row.get("publisher"),
@@ -293,7 +297,12 @@ async def worker_status():
 async def metrics_endpoint():
     """Log12: Full pipeline metrics — ingestion, ML, clustering, timings."""
     from core.metrics import get_metrics
-    data = get_metrics()
+    data = dict(get_metrics())
+    try:
+        worker = await worker_status()
+        data["worker_ml"] = worker.get("ml", {"method": "unknown"})
+    except Exception:
+        data["worker_ml"] = {"method": "unavailable"}
     # Add API-level stats
     data["api"] = {
         "total_analyses": _app_state["total_analyses"],

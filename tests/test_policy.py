@@ -1,8 +1,9 @@
 import pytest
-from ml.classifier import _heuristic_classify, _KEYWORD_RULES
+from ml.classifier_heuristic import _heuristic_classify, _KEYWORD_RULES
 from ml.scoring import IntensityInput, extract_intensity_features, _rule_based_score, _LABEL_BASE_SEVERITY
 from core.risk.features import EventFeatures, compute_composite_risk
 from core.risk.model import compute, _LABEL_MULTIPLIERS
+from ml.train.corpus import LABELS
 
 
 @pytest.mark.parametrize("text,label", [
@@ -16,7 +17,7 @@ def test_boundaries(text, label):
 
 
 def test_policy_coverage():
-    labels = {k for k, _ in _KEYWORD_RULES} | {"unclassified", "safe"}
+    labels = set(LABELS) | {k for k, _ in _KEYWORD_RULES} | {"unclassified", "safe"}
     assert labels <= _LABEL_BASE_SEVERITY.keys() & _LABEL_MULTIPLIERS.keys()
     assert _LABEL_BASE_SEVERITY["sanctions"] == _LABEL_BASE_SEVERITY["sanction"]
 
