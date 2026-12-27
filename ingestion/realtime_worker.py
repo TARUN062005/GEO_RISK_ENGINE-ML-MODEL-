@@ -383,6 +383,27 @@ def _enrich_event_realtime(ev_dict: dict) -> Optional[EnrichedEvent]:
 # Single Ingestion Cycle
 # ---------------------------------------------------------------------------
 
+async def _audit_inserts(collection, inserted, documents):
+    """Verify only newly inserted annotations. Never export identifiers or full documents."""
+    import json
+    from pathlib import Path
+    expected = {key: documents[key]["ml"] for key in inserted}
+    matches = 0
+    if expected:
+        cursor = collection.find({"_id": {"$in": list(expected)}},
+                                 {"ml.label": 1, "ml.classification_method": 1})
+        async for stored in cursor:
+            actual = stored.get("ml", {})
+            prior = expected[stored["_id"]]
+            matches += (prior["classification_method"] == actual.get("classification_method") == "heuristic"
+                        and actual.get("label") == prior["label"])
+    print(f"Readback inserted={len(expected)} unchanged={matches}")
+    if os.getenv("SHADOW_REQUEST") == "shadow" and matches == len(expected):
+        with (Path(os.environ["SHADOW_DIR"])/"samples").open("x", encoding="utf8") as output:
+            for doc in list(documents.values())[:100]:
+                print(json.dumps([doc["raw_text"], doc["ml"]["label"]]), file=output)
+
+
 async def ingest_cycle(mongo_collection) -> dict:
     """
     Run one full ingestion cycle across all sources.
@@ -525,6 +546,7 @@ async def ingest_cycle(mongo_collection) -> dict:
 
     # ── Step 8: Write to MongoDB ──────────────────────────────────────
     from pymongo import UpdateOne
+    inserted = []
     unique = {doc["_id"]: doc for doc in enriched_docs}
     docs = list(unique.values())
     for offset in range(0, len(docs), 100):
@@ -535,6 +557,8 @@ async def ingest_cycle(mongo_collection) -> dict:
                 for doc in batch
             ], ordered=False)
             stats["written"] += result.upserted_count
+            if os.getenv("SHADOW_DIR"):
+                inserted.extend(result.upserted_ids.values())
             stats["skipped"] += len(batch) - result.upserted_count
         except Exception:
             logger.warning("Batch failed; retrying idempotent upserts")
@@ -545,6 +569,11 @@ async def ingest_cycle(mongo_collection) -> dict:
                 except Exception:
                     stats["errors"] += 1
 
+    if os.getenv("SHADOW_DIR"):
+        try:
+            await asyncio.wait_for(_audit_inserts(mongo_collection, inserted, unique), timeout=5)
+        except Exception:
+            print("Readback unavailable, ingestion preserved")
     elapsed = _time.time() - t0
     metrics.record_timing("ingestion_cycle_seconds", elapsed)
     metrics.log_cycle_stats(stats)
