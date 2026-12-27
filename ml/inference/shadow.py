@@ -28,9 +28,11 @@ def emit(level, **fields):
 def load_model(family):
     folder = ROOT / family
     manifest = json.loads((ROOT / "manifest.json").read_text())
+    hashes = {}
     for name in ("calibration.json", "model.onnx"):
         with (folder / name).open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        hashes[name] = digest
         if digest != manifest["sha256"][family + "/" + name]:
             raise ValueError("Invalid shadow artifact")
     card = json.loads((folder / "calibration.json").read_text())
@@ -50,6 +52,7 @@ def load_model(family):
     options.intra_op_num_threads = 2
     session = ort.InferenceSession(str(folder / "model.onnx"), options,
                                    providers=["CPUExecutionProvider"])
+    card["_artifact"] = (hashes["model.onnx"], hashes["calibration.json"])
     return card, tokenizer, session
 
 
@@ -142,7 +145,34 @@ def advisory_domain(*sources):
     return None
 
 
-def coverage(text, hybrid, scores, thresholds, advisory=None):
+# Only independently reviewed (true positives, positives) may be registered
+# here, keyed by the verified ONNX and calibration file hashes. No approvals yet.
+VERIFIED_RECALL = {}
+MIN_VERIFIED_RECALL = .90
+MIN_POSITIVES = 20
+
+
+def _can_assert_safe(scores, thresholds, artifact):
+    # A missed incident may have neither a recognizable source nor a cue.
+    # Require coverage of the entire taxonomy, even for ordinary-looking text.
+    evidence = VERIFIED_RECALL.get(artifact, {})
+    for label in RISK_LABELS | {"safe"}:
+        counts = evidence.get(label)
+        if not isinstance(counts, tuple) or len(counts) != 2:
+            return False
+        hits, total = counts
+        if (type(total) is not int or type(hits) is not int or total < MIN_POSITIVES
+                or not MIN_VERIFIED_RECALL <= hits / total <= 1):
+            return False
+        score, cutoff = scores.get(label), thresholds.get(label)
+        if (type(score) not in (float, int) or type(cutoff) not in (float, int)
+                or not 0 <= score <= 1 or not 0 < cutoff < 1
+                or (score >= cutoff) != (label == "safe")):
+            return False
+    return True
+
+
+def coverage(text, hybrid, scores, thresholds, advisory=None, *, artifact=None):
     """Return applicability and permission to assert safe, never a new label."""
     def supported(label):
         return thresholds.get(label) is not None and scores.get(label) is not None
@@ -154,7 +184,7 @@ def coverage(text, hybrid, scores, thresholds, advisory=None):
         return "insufficient_coverage", False
     if hybrid == ["safe"] and advisory and not supported(advisory):
         return "insufficient_coverage", False
-    if hybrid == ["safe"] and not supported("safe"):
+    if hybrid == ["safe"] and not _can_assert_safe(scores, thresholds, artifact):
         return "insufficient_coverage", False
     return "supported", hybrid == ["safe"]
 
@@ -181,6 +211,7 @@ def _consume(model):
         card = bundle[0]
         stored = card["thresholds"]
         active = active_thresholds(family, stored)
+        artifact = card.get("_artifact") if active == stored else None
         bundle = (dict(card, thresholds=active), *bundle[1:])
         while True:
             text, keyword, confidence, risks, advisory = _queue.get()
@@ -189,7 +220,8 @@ def _consume(model):
                 scores, labels = predict(bundle, text)
                 resolved = resolve_labels(labels)
                 hybrid = hybrid_labels(resolved, risks)
-                status, safe = coverage(text, hybrid, scores, active, advisory)
+                status, safe = coverage(text, hybrid, scores, active, advisory,
+                                        artifact=artifact)
                 emit(logging.INFO, model=family, fingerprint=card["fingerprint"],
                      item=hashlib.sha256(text.encode()).hexdigest(),
                      keyword=keyword, keyword_confidence=confidence,
