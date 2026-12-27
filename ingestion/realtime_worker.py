@@ -64,6 +64,7 @@ from ml.inference.pipeline import run_ml_inference, run_ml_inference_batch
 from storage.schema import EnrichedEvent, GeoPoint, MLAnnotation, to_mongo_doc
 from core.geo.zones import match_event_to_zones
 from core import metrics
+from ml.inference import portfolio, shadow
 
 logger = logging.getLogger(__name__)
 
@@ -652,12 +653,14 @@ async def run_continuous(
             _memory_cleanup(force=True)
             stats = {"fetched": 0, "enriched": 0, "written": 0, "skipped": 0, "errors": 1}
 
+        if run_once:
+            await asyncio.to_thread(shadow.drain)
         try:
             await asyncio.wait_for(collection.database.worker_status.update_one(
                 {"_id": collection.name},
                 {"$set": {"completed": datetime.now(timezone.utc), "interval": interval_seconds,
                           "sources": stats.get("sources", {}),
-                          "ml": {**status(), "prediction_counts": stats.get("prediction_counts", {}),
+                          "ml": {**status(), "portfolio": portfolio.status(), "prediction_counts": stats.get("prediction_counts", {}),
                                  "method_counts": stats.get("method_counts", {})},
                           **{"lastSuccess."+name: datetime.now(timezone.utc)
                              for name, state in stats.get("sources", {}).items() if state=="ok"},

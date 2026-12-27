@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 
 from ml.classifier import classify_event, classify_batch
 from ml.inference.shadow import observe
+from ml.inference.portfolio import apply as portfolio_apply
 from ml.ner import extract_locations
 from ml.scoring import (
     score_intensity,
@@ -52,6 +53,7 @@ def run_ml_inference(
         # ── A. Event Classification ──────────────────────────────────────
         classification = classify_event(text)
         observe(text, classification, source_url, publisher)
+        classification = portfolio_apply(text, classification)
         logger.debug("[%s] label=%s conf=%.3f method=%s",
                      event_id, classification.label,
                      classification.confidence, classification.method)
@@ -78,6 +80,7 @@ def run_ml_inference(
             label_confidence=classification.confidence,
             label_scores=classification.scores,
             classification_method=classification.method,
+            labels=classification.labels, label_source=classification.label_source,
             model_version=classification.model_version, artifact_hash=classification.artifact_hash,
             intensity_version=intensity.model_version, intensity_hash=intensity.artifact_hash,
             location_names=ner_result.unique_locations,
@@ -145,6 +148,7 @@ def run_ml_inference_batch(
         try:
             cls = classifications[i]
             observe(text, cls, *metadata(i))
+            cls = portfolio_apply(text, cls)
             ner_result = extract_locations(text)
 
             kw_hits = count_high_severity_keywords(text)
@@ -161,6 +165,7 @@ def run_ml_inference_batch(
                 label_confidence=cls.confidence,
                 label_scores=cls.scores,
                 classification_method=cls.method,
+                labels=cls.labels, label_source=cls.label_source,
                 model_version=cls.model_version, artifact_hash=cls.artifact_hash,
                 intensity_version=intensity.model_version, intensity_hash=intensity.artifact_hash,
                 location_names=ner_result.unique_locations,

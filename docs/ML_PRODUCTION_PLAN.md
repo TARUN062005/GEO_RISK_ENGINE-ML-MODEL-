@@ -1,7 +1,7 @@
 # Mode B ? production readiness
 
 - [x] Branch ml/production from b250d75. Python baseline via python -m pytest -q passed 219 tests.
-- [ ] Replay both development scores and audit splits.
+- [x] Replay both development scores and audit splits.
 - [ ] Train CPU comparator and qualify serving.
 - [ ] Freeze an independent event/time-separated exam. Open once only after candidate lock.
 - [ ] Pass CI, off deployment, 24h shadow, activation, rollback drill and another 24h observation.
@@ -20,3 +20,9 @@ Context directory absent. Render Geo 77342fc and RouteGaurdian 4bb178f live, sep
 
 989 files copied and SHA-256 checked outside Git in ../private-ml-backup-b250d75. Protected exam excluded. Both /health endpoints returned HTTP 200. RouteGuardian /api/health returned 404. Scheduled Actions worker succeeded at a05a431. Both lock inputs and rules verified before edits.
 python -m scripts.release_eval reproduced 65.4767% and 88 Shipping FP. Extending disruption filtering to model hits yields 67.3837%, 29 FP and 76/100. Linear hybrid 64.7268%. Development-informed rules are optimistic. Next verify fallback and split integrity.
+
+## Worker and test evidence
+
+python -m scripts.audit_release found no duplicate titles or Dice >.90 between splits, no observed event overlap and no protected title matches. Event IDs missing on 3248 train rows. Cannot certify event independence. The original score was 63.2017%. TF-IDF uses seed 42. python -m scripts.retrain_deberta verified 2647/662 internal fold without training.
+python -m scripts.portfolio_parity on 5 dev headlines gave maximum logit delta 3.16e-6. python -m scripts.portfolio_bench measured 20.89s local cold, 9.4 microseconds cached, 100 rows in 22.82s, p50/p95 219.50/288.71ms, 1440.34 MiB peak. Remote artifact transfer and full worker budget unverified.
+python -m scripts.portfolio_smoke <RouteGuardian server/services/geoCoverage.js> passed fixture classification through loopback MongoDB, v5 schema and actual JS reader. No production writes. pytest 225 passed before final changes. Next check clean checkout and Actions.

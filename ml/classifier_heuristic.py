@@ -37,6 +37,8 @@ class ClassificationResult:
     method: str
     model_version: str | None = None
     artifact_hash: str | None = None
+    labels: list[str] | None = None
+    label_source: str | None = None
 
 
 # ---------------------------------------------------------------------------

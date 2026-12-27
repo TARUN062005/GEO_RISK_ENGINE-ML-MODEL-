@@ -1,3 +1,10 @@
+## Portfolio candidate ? Mode B ? NO-GO
+
+AI-generated labels, not human-verified. The human certification gate is unchanged.
+The 12-label candidate scored 67.38% development macro-F1 against the 70% minimum.
+No final exam has been opened. Production activation is blocked.
+See the [model card](docs/PORTFOLIO_MODEL.md) and [release evidence](docs/ML_PRODUCTION_PLAN.md).
+
 # Geopolitical Route Risk Engine
 
 RouteGuardian uses this Python service to find reported disruptions near a proposed freight route. An ingestion worker enriches news once. The API reads stored evidence and computes a route assessment without running a text model on every request.

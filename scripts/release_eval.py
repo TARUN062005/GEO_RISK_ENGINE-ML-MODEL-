@@ -60,8 +60,28 @@ def main():
     assert logits.shape == (len(cal)+len(dev)+7, 13)
     get = lambda field: np.array([params[k][field] for k in names])
     probs = expit(logits[len(cal):-7, :-1] * get("a") + get("b"))
+    y = targets(dev, names)
+    print("DeBERTa Brier / prevalence", ((probs-y)**2).mean(),
+          ((targets(cal, names).mean(0)-y)**2).mean())
+    print("keyword")
+    score(dev, names, np.zeros_like(probs), get("threshold"))
     for ctx, gate in [(False, False), (True, False), (True, True)]:
         score(dev, names, probs, get("threshold"), ctx, gate)
+    print("Fresh calibration-only logistic fit")
+    calibrated, thresholds = [], []
+    for j, target in enumerate(targets(cal, names).T):
+        lr = LogisticRegression(random_state=42).fit(logits[:len(cal), j:j+1], target)
+        cp = lr.predict_proba(logits[:len(cal), j:j+1])[:, 1]
+        dp = lr.predict_proba(logits[len(cal):-7, j:j+1])[:, 1]
+        calibrated.append(dp)
+        threshold = .5
+        if min(target.sum(), (~target).sum()) >= 20 and lr.coef_[0,0] > 0:
+            precision, recall, cuts = precision_recall_curve(target, cp)
+            f1 = 2*precision*recall / np.maximum(precision+recall, 1e-15)
+            threshold = cuts[f1[:-1].argmax()]
+        thresholds.append(threshold)
+    print("thresholds", np.round(thresholds, 5))
+    score(dev, names, np.array(calibrated).T, thresholds, True, True)
     vec = TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True)
     texts = lambda data: [r["headline"] for r in data]
     clf = OneVsRestClassifier(LogisticRegression(class_weight="balanced", random_state=42))
